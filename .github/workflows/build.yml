@@ -1,0 +1,226 @@
+name: Build static site
+
+'on':
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Publish to production after a successful build
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build static export
+        run: npm run build
+
+      - name: Check export and stamp homepage with build revision
+        shell: bash
+        run: |
+          for file in index.html neo.html upcominglaunches.html peopleinspace.html 404.html; do
+            if [[ ! -s "out/$file" ]]; then
+              echo "Missing or empty generated file out/$file" >&2
+              exit 1
+            fi
+          done
+
+          for extension in css js; do
+            if [[ -z $(find out/_next/static -type f -name "*.$extension" -size +0c -print -quit) ]]; then
+              echo "Missing generated .$extension assets" >&2
+              exit 1
+            fi
+          done
+
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from "node:fs";
+
+          const revision = process.env.GITHUB_SHA;
+          if (!/^[a-f0-9]{40}$/.test(revision)) {
+            throw new Error("The build revision is missing or invalid");
+          }
+
+          const homepage = "out/index.html";
+          const html = readFileSync(homepage, "utf8");
+          if (!html.includes("</head>") || html.includes('name="site-revision"')) {
+            throw new Error("Could not stamp the generated homepage with the build revision");
+          }
+          writeFileSync(homepage, html.replace("</head>", `<meta name="site-revision" content="${revision}"></head>`));
+          NODE
+
+      - name: Upload static site
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: static-site-${{ github.run_attempt }}
+          path: out/
+          if-no-files-found: error
+
+  deploy:
+    if: >-
+      github.repository == 'jslow421/spacebits-web-next' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && vars.AUTO_DEPLOY_PRODUCTION == 'true') ||
+       (github.event_name == 'workflow_dispatch' && inputs.deploy))
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: production
+      queue: max
+      cancel-in-progress: false
+    env:
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_S3_BUCKET: spacebitsdotcom
+      AWS_CLOUDFRONT_DISTRIBUTION_ID: E27NMC5UIA7ZLG
+    steps:
+      - name: Validate production configuration
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+        run: |
+          require_match() {
+            if [[ ! $2 =~ $3 ]]; then
+              echo "Missing or invalid $1" >&2
+              exit 1
+            fi
+          }
+
+          require_match ARTIFACT_ID "$ARTIFACT_ID" '^[0-9]+$'
+          require_match AWS_ACCOUNT_ID "$AWS_ACCOUNT_ID" '^[0-9]{12}$'
+          require_match AWS_ROLE_ARN "$AWS_ROLE_ARN" "^arn:aws:iam::$AWS_ACCOUNT_ID:role/[A-Za-z0-9_+=,.@/-]+$"
+          require_match AWS_REGION "$AWS_REGION" '^[a-z]{2}(-[a-z]+)+-[0-9]+$'
+
+      - name: Download static site from build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: ${{ runner.temp }}/static-site
+
+      - name: Get temporary AWS credentials
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          allowed-account-ids: ${{ env.AWS_ACCOUNT_ID }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActions-${{ github.run_id }}-${{ github.run_attempt }}
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+
+      - name: Publish static site
+        id: publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          site_directory="$RUNNER_TEMP/static-site"
+          for file in index.html neo.html upcominglaunches.html peopleinspace.html 404.html; do
+            if [[ ! -s "$site_directory/$file" ]]; then
+              echo "Missing or empty downloaded file $file" >&2
+              exit 1
+            fi
+          done
+
+          if ! grep -Fq "<meta name=\"site-revision\" content=\"$GITHUB_SHA\">" "$site_directory/index.html"; then
+            echo "The downloaded homepage does not contain build revision $GITHUB_SHA" >&2
+            exit 1
+          fi
+
+          if [[ -z $(find "$site_directory/_next/static" -type f -name '*.css' -size +0c -print -quit) ]]; then
+            echo 'Missing downloaded Next.js styles' >&2
+            exit 1
+          fi
+          if ! asset_path=$(grep -oE 'src="/_next/static/([A-Za-z0-9_-]+/)*[A-Za-z0-9._-]+\.js"' "$site_directory/index.html" | \
+            sed -n '1s/^src="\(.*\)"$/\1/p') || [[ -z "$asset_path" || ! -s "$site_directory$asset_path" ]]; then
+            echo 'Missing a Next.js script referenced by the downloaded homepage' >&2
+            exit 1
+          fi
+
+          if ! main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha'); then
+            echo 'Could not verify the current main revision' >&2
+            exit 1
+          fi
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo 'This build is no longer the current main revision' >&2
+            exit 1
+          fi
+
+          # Copy assets before HTML and Next.js navigation payloads. Keep older objects for cached pages.
+          destination="s3://$AWS_S3_BUCKET/"
+          aws s3 cp "$site_directory/" "$destination" --recursive --no-follow-symlinks --only-show-errors \
+            --exclude '*.html' --exclude '*.txt'
+          aws s3 cp "$site_directory/" "$destination" --recursive --no-follow-symlinks --only-show-errors \
+            --exclude '*' --include '*.html' --include '*.txt' --exclude 'index.html'
+          aws s3 cp "$site_directory/index.html" "${destination}index.html" --no-follow-symlinks --only-show-errors --content-type text/html
+
+          invalidation_id=$(aws cloudfront create-invalidation \
+            --distribution-id "$AWS_CLOUDFRONT_DISTRIBUTION_ID" --paths '/*' --query 'Invalidation.Id' --output text)
+          if [[ ! "$invalidation_id" =~ ^I[A-Z0-9]+$ ]]; then
+            echo 'CloudFront did not return an invalidation ID' >&2
+            exit 1
+          fi
+          echo "invalidation-id=$invalidation_id" >> "$GITHUB_OUTPUT"
+          echo "asset-path=$asset_path" >> "$GITHUB_OUTPUT"
+
+      - name: Verify public site against the deployment artifact
+        timeout-minutes: 15
+        shell: bash
+        env:
+          INVALIDATION_ID: ${{ steps.publish.outputs.invalidation-id }}
+          ASSET_PATH: ${{ steps.publish.outputs.asset-path }}
+        run: |
+          aws cloudfront wait invalidation-completed \
+            --distribution-id "$AWS_CLOUDFRONT_DISTRIBUTION_ID" --id "$INVALIDATION_ID"
+
+          origin='https://www.spacebits.net'
+          site_directory="$RUNNER_TEMP/static-site"
+          response_file=$(mktemp)
+          trap 'rm -f "$response_file"' EXIT
+
+          verify_path() {
+            local url="$origin$1" artifact_path="$site_directory/$2" status
+            status=$(curl --disable --silent --show-error --compressed --connect-timeout 10 --max-time 30 \
+              --output "$response_file" --write-out '%{http_code}' "$url")
+            if [[ "$status" != '200' ]]; then
+              echo "$url returned HTTP $status, expected 200" >&2
+              exit 1
+            fi
+            if ! cmp -s "$artifact_path" "$response_file"; then
+              echo "$url did not match the published artifact for $GITHUB_SHA" >&2
+              exit 1
+            fi
+            echo "Verified $url"
+          }
+
+          verify_path / index.html
+          verify_path /neo.html neo.html
+          verify_path /upcominglaunches.html upcominglaunches.html
+          verify_path "$ASSET_PATH" "${ASSET_PATH#/}"

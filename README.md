@@ -1,25 +1,89 @@
 # SpaceBits
 
-![BuildBadge](https://codebuild.us-east-1.amazonaws.com/badges?uuid=eyJlbmNyeXB0ZWREYXRhIjoiSFlsNytjbWE5bGdKWEIrQzN6MmljdmtiV3RVVFdKVTZsUnlxY2toZlI4NXBEc2lVbTZadEdLeldZRXg5bnc3d2JUR0piSEN0bWpmdmV2NXEvMzZCblBvPSIsIml2UGFyYW1ldGVyU3BlYyI6InF5bGI2VkdVbTJwd001U2kiLCJtYXRlcmlhbFNldFNlcmlhbCI6MX0%3D&branch=main)
+[![Build static site](https://github.com/jslow421/spacebits-web-next/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/jslow421/spacebits-web-next/actions/workflows/build.yml)
 
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+[SpaceBits](https://www.spacebits.net/) is a Next.js static site served from Amazon S3 through CloudFront.
 
-## Getting Started
+## Local development
 
-First, install dependencies:
+Use Node.js 22 and run `npm ci` followed by `npm run dev`. Open [localhost:3000](http://localhost:3000). Run `npm run lint` and `npm run build` to check the project and generate `out/`.
 
-```bash
-npm install
+## GitHub Actions
+
+[Build static site](.github/workflows/build.yml) builds pull requests, pushes to `main`, and manual runs. The build job runs without AWS credentials. The production job publishes the artifact from the same run, uploads the homepage last, retains existing S3 objects, and checks the public site after invalidating CloudFront.
+
+| Event | Publication |
+| --- | --- |
+| Pull request or manual run on another branch | Never |
+| Manual run on `main` | Only with `deploy` checked |
+| Push to `main` | Only with the **repository** variable `AUTO_DEPLOY_PRODUCTION` set to `true` |
+
+The legacy [CodeBuild buildspec](buildspec.yml) remains available during migration. Its webhook operates independently of GitHub Actions. A merge to `main` can still publish through CodeBuild until that trigger is disabled.
+
+## Production setup
+
+1. Confirm the AWS account and bucket region. Verify that the account owns both the bucket and distribution `E27NMC5UIA7ZLG`, and that the distribution serves `www.spacebits.net` from the root of `s3://spacebitsdotcom/` before granting access.
+2. Create a GitHub [production environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) named `production`. Limit deployment branches to `main` only and allow no tags. Configure required reviewers if appropriate. Leave automatic publication off.
+3. Reuse or configure the [GitHub OIDC provider in AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws). Use a dedicated publisher role with the trust and permissions below. Replace `ACCOUNT_ID` with the verified 12-digit account ID in both policies.
+4. Set `AWS_ACCOUNT_ID`, `AWS_ROLE_ARN` (the publisher role ARN), and `AWS_REGION` (the bucket region) as **environment variables** in `production`. No long-lived AWS keys are needed.
+
+### Role trust policy
+
+The condition uses this repository's current OIDC subject format and [AWS GitHub claim keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html). If the repository switches to immutable subjects, update the exact subject before deploying.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {
+      "Federated": "arn:aws:iam::ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com"
+    },
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": {
+      "StringEquals": {
+        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+        "token.actions.githubusercontent.com:sub": "repo:jslow421/spacebits-web-next:environment:production",
+        "token.actions.githubusercontent.com:repository_id": "688123219",
+        "token.actions.githubusercontent.com:repository_owner_id": "14057934",
+        "token.actions.githubusercontent.com:ref": "refs/heads/main"
+      }
+    }
+  }]
+}
 ```
 
-Then, run the development server:
+### Publisher permissions
 
-```bash
-npm run dev
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::spacebitsdotcom/*",
+      "Condition": {
+        "StringEquals": { "s3:ResourceAccount": "ACCOUNT_ID" }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"],
+      "Resource": "arn:aws:cloudfront::ACCOUNT_ID:distribution/E27NMC5UIA7ZLG"
+    }
+  ]
+}
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+If the bucket requires a customer-managed KMS key, scope any required encryption permissions to that key.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Cutover and rollback
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+1. Verify a build-only run. Record the last known-good production revision, its Node.js version, the CodeBuild project settings, and the webhook filters. Retain a copy of the working export for rollback.
+2. During the approved cutover, disable the CodeBuild trigger and drain queued and active builds. Keep the legacy project available. Confirm that only one publisher can write to production.
+3. Once the workflow is on `main`, run **Build static site** manually on `main` with `deploy` checked. The job checks the current `main` revision before uploading. If `main` has advanced, start a fresh run.
+4. After verification succeeds, open `/neo` and `/upcominglaunches` directly and test navigation from the homepage. The existing distribution can return the homepage for extensionless URLs. Check actual page content on reload as well as the exported `.html` files. Resolve any routing mismatch before enabling automatic publication.
+5. Set the repository variable `AUTO_DEPLOY_PRODUCTION` to `true` to publish future pushes to `main`.
+
+To roll back, turn off automatic publication and stop manual deployments. Cancel eligible push and manual runs that are still building, queued or awaiting approval. Let active uploads finish. Confirm that no run can still publish before restoring the saved export to the same bucket. Invalidate `/*` on the distribution and verify the public pages and assets. Only re-enable CodeBuild with the saved filters when GitHub publication is paused and the source revision is safe to deploy.

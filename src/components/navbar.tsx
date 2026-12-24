@@ -1,104 +1,86 @@
 "use client";
-import { Dialog, DialogPanel } from "@headlessui/react";
-import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
-import Image from "next/image";
+
+import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
+import { Bars3Icon, ClockIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Features } from "~/features";
+import { useClock } from "./useClock";
 
-const navigation = [
-	{ name: "Home", path: "/" },
-];
+const navigation = [{ name: "Overview", path: "/" }];
 
 if (Features.isEnabled(Features.available.peopleInSpace)) {
-	navigation.push({ name: "People In Space", path: "/peopleinspace" });
+	navigation.push({ name: "People in Space", path: "/peopleinspace" });
 }
-
 if (Features.isEnabled(Features.available.upcomingLaunches)) {
-	navigation.push({ name: "Upcoming Launches", path: "/upcominglaunches" });
+	navigation.push({ name: "Launches", path: "/upcominglaunches" });
+}
+if (Features.isEnabled(Features.available.neo)) {
+	navigation.push({ name: "Near-Earth Objects", path: "/neo" });
 }
 
-if (Features.isEnabled(Features.available.neo)) {
-	navigation.push({ name: "NEO", path: "/neo" });
+function UtcClock() {
+	const now = useClock();
+	return (
+		<div className="flex items-center gap-2 text-xs font-medium tabular-nums sm:text-sm">
+			<ClockIcon className="hidden size-4 text-slate-400 min-[370px]:block sm:size-5" aria-hidden />
+			<span>{now ? new Date(now).toISOString().slice(11, 19) : "--:--:--"}</span>
+			<span className="text-slate-400">UTC</span>
+		</div>
+	);
 }
 
 export default function Navbar() {
-	const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+	const path = usePathname().replace(/\/$/, "") || "/";
+	const [open, setOpen] = useState(false);
+	const links = navigation.map((item) => (
+		<Link
+			key={item.path}
+			href={item.path}
+			aria-current={path === item.path ? "page" : undefined}
+			onClick={() => setOpen(false)}
+			className="flex items-center py-4 text-sm font-medium text-slate-400 transition-colors hover:text-white
+				aria-[current]:text-cyan-300 lg:border-b-2 lg:border-transparent lg:pt-[18px]
+				lg:aria-[current]:border-cyan-300 lg:aria-[current]:text-white"
+		>
+			{item.name}
+		</Link>
+	));
 
 	return (
-		<header className="mb-2 bg-gray-800">
-			<nav className="mx-auto flex max-w-7xl items-center justify-between p-6 lg:px-8" aria-label="Global">
-				<Link href="/">
-					<div className="-m-1.5 p-1.5">
-						<span className="sr-only">SpaceBits</span>
-						<Image className="h-8 w-auto" src="/apple-touch-icon.png" width={100} height={100} alt="" />
-					</div>
+		<header className="border-b border-white/10 bg-[#05080e]">
+			<nav className="shell flex h-16 items-center justify-between gap-2 lg:grid lg:h-[76px] lg:grid-cols-[1fr_auto_1fr]" aria-label="Global">
+				<Link href="/" className="flex w-fit items-center gap-2 text-xl font-bold tracking-tight sm:text-2xl">
+					<svg viewBox="0 0 44 40" className="w-8 text-cyan-300 sm:w-10" aria-hidden>
+						<g transform="rotate(-34 22 20)">
+							<circle cx="22" cy="20" r="14" fill="currentColor" />
+							<ellipse cx="22" cy="20" rx="22" ry="6" fill="none" stroke="currentColor" strokeWidth="2.5" />
+							<path d="M8 24 Q22 29 36 24" fill="none" stroke="#05080e" strokeWidth="2.6" />
+						</g>
+						<circle cx="35" cy="4" r="3" fill="white" />
+					</svg>
+					SpaceBits
 				</Link>
-				<div className="flex lg:hidden">
-					<button
-						type="button"
-						className="-m-2.5 inline-flex items-center justify-center rounded-md p-2.5 text-green-500"
-						onClick={() => setMobileMenuOpen(true)}
-					>
-						<span className="sr-only">Open main menu</span>
-						<Bars3Icon className="h-6 w-6" aria-hidden="true" />
+				<div className="hidden h-full gap-10 lg:flex">{links}</div>
+				<div className="ml-auto flex items-center gap-3">
+					<UtcClock />
+					<button type="button" onClick={() => setOpen(true)} aria-label="Open menu" className="-mr-2 p-2 lg:hidden">
+						<Bars3Icon className="size-6" aria-hidden />
 					</button>
 				</div>
-				<div className="hidden lg:flex lg:gap-x-12">
-					{navigation.map((item) => (
-						<Link
-							key={item.name}
-							className="text-sm font-semibold leading-6 text-white"
-							onClick={() => setMobileMenuOpen(false)}
-							href={item.path}
-						>
-							{item.name}
-						</Link>
-					))}
-				</div>
 			</nav>
-			<Dialog as="div" className="lg:hidden" onClose={() => setMobileMenuOpen(false)} open={mobileMenuOpen}>
-				<div className="fixed inset-0 z-10" />
-				<DialogPanel
-					className="sm:ring-gray-900/10 fixed inset-y-0 right-0 z-10 w-full overflow-y-auto
-                bg-white px-6 py-6 sm:max-w-sm sm:ring-1"
-				>
-					<div className="flex items-center justify-between">
-						<Link href="/" className="-m-1.5 p-1.5">
-							<span className="sr-only">SpaceBits</span>
-							<Image
-								className="h-8 w-auto focus-visible:outline-none"
-								src="/apple-touch-icon.png"
-								alt=""
-								width={100}
-								height={100}
-							/>
-						</Link>
-						<button
-							type="button"
-							className="text-gray-700 -m-2.5 rounded-md p-2.5"
-							onClick={() => setMobileMenuOpen(false)}
-						>
-							<span className="sr-only">Close menu</span>
-							<XMarkIcon className="h-6 w-6" aria-hidden="true" />
-						</button>
-					</div>
-					<div className="mt-6 flow-root">
-						<div className="divide-gray-500/10 -my-6 divide-y">
-							<div className="space-y-2 py-6">
-								{navigation.map((item) => (
-									<Link
-										key={item.name}
-										className="text-gray-900 hover:bg-gray-50 -mx-3 block rounded-lg px-3 py-2
-                                        font-semibold leading-7 text-base"
-										onClick={() => setMobileMenuOpen(false)}
-										href={item.path}
-									>
-										{item.name}
-									</Link>
-								))}
-							</div>
+			<Dialog className="relative z-10 lg:hidden" open={open} onClose={setOpen}>
+				<div className="fixed inset-0 bg-black/70" aria-hidden />
+				<DialogPanel className="fixed inset-x-0 top-0 border-b border-white/10 bg-[#0f141e] pb-4">
+					<div className="shell">
+						<div className="flex h-16 items-center justify-between border-b border-white/10">
+							<DialogTitle className="font-semibold">SpaceBits</DialogTitle>
+							<button type="button" onClick={() => setOpen(false)} aria-label="Close menu" className="-mr-2 p-2">
+								<XMarkIcon className="size-6" aria-hidden />
+							</button>
 						</div>
+						<nav aria-label="Mobile">{links}</nav>
 					</div>
 				</DialogPanel>
 			</Dialog>

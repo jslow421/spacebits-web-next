@@ -18,7 +18,7 @@ export enum RocketType {
 
 export function getImageForType(rocket: RocketType): string {
 	if (!rocket) {
-		return "/rockets/generic.jpg";
+		return "/rockets/launch.webp";
 	}
 
 	switch (rocket) {
@@ -51,7 +51,7 @@ export function getImageForType(rocket: RocketType): string {
 		case RocketType.Electron:
 			return "/rockets/electron.jpeg";
 		default:
-			return "/rockets/generic.jpg";
+			return "/rockets/launch.webp";
 	}
 }
 

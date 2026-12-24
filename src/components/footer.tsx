@@ -1,14 +1,9 @@
 export default function Footer() {
-	const currentYear = new Date().getFullYear();
-
 	return (
-		<footer className="mt-2 bg-gray-800">
-			<div className="mx-auto flex max-w-7xl items-center justify-center p-6 lg:px-8">
-				<div className="text-center">
-					<p className="text-sm text-white">
-						© {currentYear} SpaceBits. Created by Slowik Cloud Solutions.
-					</p>
-				</div>
+		<footer className="border-t border-white/10 text-sm text-slate-400">
+			<div className="shell flex flex-wrap justify-between gap-2 py-6">
+				<span>© {new Date().getFullYear()} SpaceBits</span>
+				<span>Created by Slowik Cloud Solutions</span>
 			</div>
 		</footer>
 	);

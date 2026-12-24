@@ -1,6 +1,39 @@
 @import "tailwindcss";
 
-@theme {
-  --background-image-gradient-radial: radial-gradient(var(--tw-gradient-stops));
-  --background-image-gradient-conic: conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops));
+body {
+	color-scheme: dark;
+	background: #06090f;
+	color: #f7f9fc;
+}
+
+.shell {
+	width: min(88%, 1220px);
+	margin-inline: auto;
+}
+
+:focus-visible {
+	outline: 2px solid var(--color-cyan-300);
+	outline-offset: 3px;
+}
+
+button {
+	cursor: pointer;
+}
+
+.mission {
+	background:
+		linear-gradient(to top, #06090f, transparent 23%),
+		linear-gradient(90deg, #03060cb3, transparent 70%),
+		url("/earth.webp") center 44% / cover no-repeat;
+}
+
+@media (max-width: 760px) {
+	.mission {
+		background:
+			linear-gradient(to top, #06090f, transparent 15%),
+			linear-gradient(90deg, #03060cbd, transparent),
+			linear-gradient(to bottom, #03060c 39%, transparent 84%),
+			url("/earth.webp") 62% bottom / auto 59% no-repeat,
+			#03060c;
+	}
 }

@@ -7,7 +7,8 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-	description: "Bits about space",
+	title: "SpaceBits",
+	description: "Follow upcoming rocket launches and near-Earth asteroid approaches with SpaceBits.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

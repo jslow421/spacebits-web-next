@@ -1,68 +1,115 @@
 "use client";
-import { Configuration } from "@/.configuration";
-import Loading from "@/components/loading";
+
+import { launchTime, launchTitle, upcoming } from "@/components/launches";
+import { useLaunches } from "@/components/useSpaceFeed";
 import { getImageForType, getRocketType } from "@/models/rockets";
-import { UpcomingLaunches } from "@/models/upcomingLaunchModel";
-import axios from "axios";
+import { MapPinIcon } from "@heroicons/react/24/outline";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 
 export default function UpcomingLaunchesView() {
-	const [isLoading, setIsLoading] = useState(true);
-	const [launchesModel, setLaunchesModel] = useState<UpcomingLaunches>();
+	const { data, isLoading, error, retry } = useLaunches();
+	const [scheduleOpenedAt] = useState(() => Date.now());
+	const launches = data?.launches.result ?? [];
+	const upcomingIds = new Set(upcoming(launches, scheduleOpenedAt).map((launch) => launch.id));
 
 	useEffect(() => {
 		document.title = "Upcoming Launches - SpaceBits";
-
-		(async () => {
-			try {
-				const resp = await axios.get(Configuration.UPCOMING_LAUNCHES_URL, {
-					headers: {
-						"content-type": "application/json",
-						"x-api-key": Configuration.API_KEY,
-					},
-				});
-
-				setLaunchesModel(resp.data);
-			} catch (e) {
-				console.warn(e);
-			} finally {
-				setIsLoading(false);
-			}
-		})();
 	}, []);
 
+	useEffect(() => {
+		if (!data) return;
+
+		let currentLaunch: HTMLElement | null = null;
+
+		function scrollToLaunch() {
+			currentLaunch?.removeAttribute("aria-current");
+			const { hash } = window.location;
+			currentLaunch = /^#launch-\d+$/.test(hash) ? document.getElementById(hash.slice(1)) : null;
+			currentLaunch?.setAttribute("aria-current", "location");
+			currentLaunch?.scrollIntoView({ block: "start" });
+		}
+
+		scrollToLaunch();
+		window.addEventListener("hashchange", scrollToLaunch);
+		return () => {
+			window.removeEventListener("hashchange", scrollToLaunch);
+			currentLaunch?.removeAttribute("aria-current");
+		};
+	}, [data]);
+
 	return (
-		<div className="container md:mx-auto">
-			<Loading isLoading={isLoading} />
-			<ul role="list" className="divide-y divide-gray-100 md:px-10 sm:px-0 mx-2">
-				{launchesModel?.launches?.result.map((launch) => (
-					<li key={launch.id} className="justify-between gap-x-6 py-5 sm:px-2">
-						<div className="lg:flex lg:h-full lg:w-full lg:mr-2 lg:pr-2">
-							<div className="">
+		<section className="shell py-12 sm:py-16" aria-labelledby="launch-schedule">
+			<h1 id="launch-schedule" className="text-4xl font-bold tracking-tight text-white sm:text-5xl">
+				Upcoming launches
+			</h1>
+			<p className="mt-3 max-w-prose text-base/7 text-slate-400">
+				Track missions from launch sites around the world. All times are in UTC and schedules may change.
+			</p>
+
+			{isLoading && <p role="status" className="mt-8 text-slate-400">Loading launch schedule…</p>}
+			{error && (
+				<div className="mt-8 rounded-xl border border-white/10 bg-[#0f141e] p-5">
+					<p role="status" className="text-slate-300">The launch schedule is unavailable right now.</p>
+					<button type="button" onClick={retry} className="mt-3 font-semibold text-cyan-300 hover:underline">
+						Try again
+					</button>
+				</div>
+			)}
+			{data && launches.length === 0 && (
+				<p role="status" className="mt-8 text-slate-400">No launches are listed in the schedule.</p>
+			)}
+
+			{launches.length > 0 && (
+				<ul className="mt-8 grid gap-4" role="list">
+					{launches.map((launch) => {
+						const vehicle = launch.vehicle?.name || "Vehicle TBD";
+						const provider = launch.provider?.name;
+						const pad = launch.pad?.location?.name;
+						const time = launchTime(launch);
+
+						return (
+							<li
+								id={`launch-${launch.id}`}
+								key={launch.id}
+								className="grid scroll-mt-24 gap-4 rounded-xl border border-white/10 bg-[#0f141e] p-4
+									aria-[current=location]:border-cyan-300/60 sm:grid-cols-[8.5rem_1fr] sm:gap-6 sm:p-5"
+							>
 								<Image
-									className="h-12 w-12 flex-none rounded-full bg-gray-50"
-									src={getImageForType(getRocketType(launch.vehicle.name))}
+									className="h-40 w-full rounded-lg bg-slate-800 object-cover sm:h-32"
+									src={getImageForType(getRocketType(vehicle))}
 									alt=""
-									height={48}
-									width={48}
+									width={272}
+									height={256}
 								/>
-								<p className="text-sm leading-6 text-gray-900">{launch.date_str}</p>
-							</div>
-							<div className="lg:ml-3">
-								<p className="text-sm font-semibold leading-6 text-gray-900">{launch.name}</p>
-								<p className="mt-1 text-xs leading-5 text-gray-500">
-									{launch.vehicle.name} - {launch.provider.name}
-								</p>
-								<p className="mt-1 text-xs leading-5 text-gray-500">{launch.launch_description}</p>
-								{launch.mission_description && (
-									<p className="mt-1 text-xs leading-5 text-gray-500">{launch.mission_description}</p>
-								)}
-							</div>
-						</div>
-					</li>
-				))}
-			</ul>
-		</div>
+								<div className="min-w-0">
+									<div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-cyan-300">
+										<span>{launch.date_str || "Date TBD"}</span>
+										{time === "Time TBD" ? <span>{time}</span> : <time dateTime={launch.t0}>{time}</time>}
+										{!upcomingIds.has(launch.id) && (
+											<span className="text-slate-400">Scheduled time passed</span>
+										)}
+									</div>
+									<h2 className="mt-2 text-xl font-semibold break-words text-white">{launchTitle(launch)}</h2>
+									<p className="mt-1 text-sm text-slate-400">{[vehicle, provider].filter(Boolean).join(" · ")}</p>
+									{pad && (
+										<p className="mt-2 flex items-start gap-2 text-sm text-slate-400">
+											<MapPinIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+											{pad}
+										</p>
+									)}
+									{launch.launch_description && (
+										<p className="mt-3 text-sm/6 break-words text-slate-300">{launch.launch_description}</p>
+									)}
+									{launch.mission_description && launch.mission_description !== launch.launch_description && (
+										<p className="mt-2 text-sm/6 break-words text-slate-300">{launch.mission_description}</p>
+									)}
+								</div>
+							</li>
+						);
+					})}
+				</ul>
+			)}
+		</section>
 	);
 }

@@ -46,7 +46,7 @@ jobs:
       - name: Check export and stamp homepage with build revision
         shell: bash
         run: |
-          for file in index.html neo.html upcominglaunches.html peopleinspace.html deep-space.html 404.html; do
+          for file in index.html neo.html upcominglaunches.html peopleinspace.html deep-space.html iss.html space-weather.html 404.html; do
             if [[ ! -s "out/$file" ]]; then
               echo "Missing or empty generated file out/$file" >&2
               exit 1
@@ -145,7 +145,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           site_directory="$RUNNER_TEMP/static-site"
-          for file in index.html neo.html upcominglaunches.html peopleinspace.html deep-space.html 404.html; do
+          for file in index.html neo.html upcominglaunches.html peopleinspace.html deep-space.html iss.html space-weather.html 404.html; do
             if [[ ! -s "$site_directory/$file" ]]; then
               echo "Missing or empty downloaded file $file" >&2
               exit 1

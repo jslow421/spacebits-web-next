@@ -1,0 +1,13 @@
+.hero {
+	background:
+		radial-gradient(ellipse at 78% 5%, #194d4188, transparent 55%),
+		radial-gradient(ellipse at 56% -24%, #224163a6, transparent 63%),
+		#0d1521;
+}
+
+.panel {
+	border: 1px solid rgb(255 255 255 / 10%);
+	border-radius: 1rem;
+	background: #0f141e;
+	padding: clamp(1.125rem, 3vw, 1.75rem);
+}

@@ -22,6 +22,12 @@ if (Features.isEnabled(Features.available.neo)) {
 if (Features.isEnabled(Features.available.deepSpace)) {
 	navigation.push({ name: "Deep Space", path: "/deep-space" });
 }
+if (Features.isEnabled(Features.available.iss)) {
+	navigation.push({ name: "ISS Tracker", path: "/iss" });
+}
+if (Features.isEnabled(Features.available.spaceWeather)) {
+	navigation.push({ name: "Space Weather", path: "/space-weather" });
+}
 
 function UtcClock() {
 	const now = useClock();
@@ -44,8 +50,8 @@ export default function Navbar() {
 			aria-current={path === item.path ? "page" : undefined}
 			onClick={() => setOpen(false)}
 			className="flex items-center py-4 text-sm font-medium text-slate-400 transition-colors hover:text-white
-				aria-[current]:text-cyan-300 lg:border-b-2 lg:border-transparent lg:pt-[18px]
-				lg:aria-[current]:border-cyan-300 lg:aria-[current]:text-white"
+				aria-[current]:text-cyan-300 xl:border-b-2 xl:border-transparent xl:pt-[18px]
+				xl:aria-[current]:border-cyan-300 xl:aria-[current]:text-white"
 		>
 			{item.name}
 		</Link>
@@ -53,7 +59,7 @@ export default function Navbar() {
 
 	return (
 		<header className="border-b border-white/10 bg-[#05080e]">
-			<nav className="shell flex h-16 items-center justify-between gap-2 lg:grid lg:h-[76px] lg:grid-cols-[1fr_auto_1fr]" aria-label="Global">
+			<nav className="shell flex h-16 items-center justify-between gap-2 xl:grid xl:h-[76px] xl:grid-cols-[1fr_auto_1fr]" aria-label="Global">
 				<Link href="/" className="flex w-fit items-center gap-2 text-xl font-bold tracking-tight sm:text-2xl">
 					<svg viewBox="0 0 44 40" className="w-8 text-cyan-300 sm:w-10" aria-hidden>
 						<g transform="rotate(-34 22 20)">
@@ -65,17 +71,17 @@ export default function Navbar() {
 					</svg>
 					SpaceBits
 				</Link>
-				<div className="hidden h-full gap-10 lg:flex">{links}</div>
+				<div className="hidden h-full gap-6 xl:flex 2xl:gap-9">{links}</div>
 				<div className="ml-auto flex items-center gap-3">
 					<UtcClock />
-					<button type="button" onClick={() => setOpen(true)} aria-label="Open menu" className="-mr-2 p-2 lg:hidden">
+					<button type="button" onClick={() => setOpen(true)} aria-label="Open menu" className="-mr-2 p-2 xl:hidden">
 						<Bars3Icon className="size-6" aria-hidden />
 					</button>
 				</div>
 			</nav>
-			<Dialog className="relative z-10 lg:hidden" open={open} onClose={setOpen}>
+			<Dialog className="relative z-10 xl:hidden" open={open} onClose={setOpen}>
 				<div className="fixed inset-0 bg-black/70" aria-hidden />
-				<DialogPanel className="fixed inset-x-0 top-0 border-b border-white/10 bg-[#0f141e] pb-4">
+				<DialogPanel className="fixed inset-x-0 top-0 max-h-dvh overflow-y-auto border-b border-white/10 bg-[#0f141e] pb-4">
 					<div className="shell">
 						<div className="flex h-16 items-center justify-between border-b border-white/10">
 							<DialogTitle className="font-semibold">SpaceBits</DialogTitle>

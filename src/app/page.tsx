@@ -8,10 +8,15 @@ import VoyagerCard from "@/components/VoyagerCard";
 import { getImageForType, getRocketType } from "@/models/rockets";
 import type { Result } from "@/models/upcomingLaunchModel";
 import { ArrowRightIcon, ChevronRightIcon, GlobeAltIcon, MapPinIcon, RocketLaunchIcon } from "@heroicons/react/24/outline";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { Features } from "~/features";
 
+const IssCard = dynamic(() => import("./iss/IssCard"));
+const WeatherCard = dynamic(() => import("./space-weather/WeatherCard"));
+const showIss = Features.isEnabled(Features.available.iss);
+const showWeather = Features.isEnabled(Features.available.spaceWeather);
 const showLaunches = Features.isEnabled(Features.available.upcomingLaunches);
 const showObjects = Features.isEnabled(Features.available.neo);
 const showDeepSpace = Features.isEnabled(Features.available.deepSpace);
@@ -212,6 +217,12 @@ export default function Home() {
 					</section>
 				)}
 				{showObjects && <Asteroids />}
+				{(showIss || showWeather) && (
+					<div className={`col-span-full grid gap-6 ${showIss && showWeather ? "lg:grid-cols-2" : ""}`}>
+						{showIss && <IssCard now={now} />}
+						{showWeather && <WeatherCard now={now} />}
+					</div>
+				)}
 				{showDeepSpace && <VoyagerCard now={now} />}
 			</div>
 		</>

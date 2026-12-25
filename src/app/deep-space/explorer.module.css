@@ -1,0 +1,43 @@
+.hero {
+	background:
+		radial-gradient(ellipse at 77% 22%, #101e33 0%, transparent 67%),
+		linear-gradient(to bottom, #0a121e, #06090f);
+}
+
+.illustration {
+	width: min(100%, 32rem);
+	margin: 0 auto;
+}
+
+@media (min-width: 64rem) {
+	.illustration {
+		position: absolute;
+		inset: 0 -6% 0 auto;
+		display: flex;
+		width: 61%;
+		margin: 0;
+		align-items: center;
+		pointer-events: none;
+	}
+}
+
+.gridlines {
+	background: repeating-linear-gradient(to right, transparent 0 calc(20% - 1px), #dbeafe18 calc(20% - 1px) 20%);
+}
+
+.bar {
+	background: linear-gradient(to right, #18627e, #65dcf1);
+}
+
+.bar::after {
+	position: absolute;
+	inset: 50% 0 auto auto;
+	width: 0.625rem;
+	height: 0.625rem;
+	transform: translate(50%, -50%);
+	border: 1px solid #d3fbff;
+	border-radius: 50%;
+	background: #9deeff;
+	box-shadow: 0 0 10px #67e8f9a0;
+	content: "";
+}

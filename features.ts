@@ -3,7 +3,7 @@ export class Features {
 	static readonly isUpcomingLaunchesEnabled = true;
 	static readonly isPeopleInSpaceEnabled = false;
 	static readonly isDeepSpaceEnabled = true;
-	static readonly isIssEnabled = false;
+	static readonly isIssEnabled = true;
 	static readonly isSpaceWeatherEnabled = true;
 
 	static readonly available = {

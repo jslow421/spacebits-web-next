@@ -19,6 +19,9 @@ if (Features.isEnabled(Features.available.upcomingLaunches)) {
 if (Features.isEnabled(Features.available.neo)) {
 	navigation.push({ name: "Near-Earth Objects", path: "/neo" });
 }
+if (Features.isEnabled(Features.available.deepSpace)) {
+	navigation.push({ name: "Deep Space", path: "/deep-space" });
+}
 
 function UtcClock() {
 	const now = useClock();

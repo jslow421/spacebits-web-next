@@ -4,6 +4,7 @@ import { missDistance } from "@/components/approaches";
 import { launchTime, launchTimestamp, launchTitle, upcoming } from "@/components/launches";
 import { useClock } from "@/components/useClock";
 import { useLaunches, useNeo } from "@/components/useSpaceFeed";
+import VoyagerCard from "@/components/VoyagerCard";
 import { getImageForType, getRocketType } from "@/models/rockets";
 import type { Result } from "@/models/upcomingLaunchModel";
 import { ArrowRightIcon, ChevronRightIcon, GlobeAltIcon, MapPinIcon, RocketLaunchIcon } from "@heroicons/react/24/outline";
@@ -13,6 +14,7 @@ import { Features } from "~/features";
 
 const showLaunches = Features.isEnabled(Features.available.upcomingLaunches);
 const showObjects = Features.isEnabled(Features.available.neo);
+const showDeepSpace = Features.isEnabled(Features.available.deepSpace);
 
 function Countdown({ remaining }: { remaining: number }) {
 	const seconds = Math.ceil(remaining / 1000);
@@ -210,6 +212,7 @@ export default function Home() {
 					</section>
 				)}
 				{showObjects && <Asteroids />}
+				{showDeepSpace && <VoyagerCard now={now} />}
 			</div>
 		</>
 	);

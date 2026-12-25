@@ -6,7 +6,13 @@
 
 ## Local development
 
-Use Node.js 22 and run `npm ci` followed by `npm run dev`. Open [localhost:3000](http://localhost:3000). Run `npm run lint` and `npm run build` to check the project and generate `out/`.
+Use Node.js 22 and run `npm ci` followed by `npm run dev`. Open [localhost:3000](http://localhost:3000). Run `npm run lint`, `node --experimental-strip-types --test tests/*.test.mjs` and `npm run build` to check the project and generate `out/`.
+
+## Page routing
+
+Next.js exports each page as an HTML file. The [SpaceBitsWebPageRoutes viewer request function](cloudfront/SpaceBitsWebPageRoutes.js) maps extensionless page requests such as `/deep-space` and `/deep-space/` to `/deep-space.html`. The root uses CloudFront’s default `index.html`. Files and Next.js navigation payloads keep their original paths.
+
+The function runs on distribution `E27NMC5UIA7ZLG` with the `cloudfront-js-2.0` runtime. Changes to the function require a separate CloudFront publication. Adding a page requires only the site export. After invalidation, the production workflow compares each page’s HTML with the response at its clean URL, trailing-slash URL and explicit HTML URL.
 
 ## GitHub Actions
 
@@ -83,7 +89,7 @@ If the bucket requires a customer-managed KMS key, scope any required encryption
 1. Verify a build-only run. Record the last known-good production revision, its Node.js version, the CodeBuild project settings, and the webhook filters. Retain a copy of the working export for rollback.
 2. During the approved cutover, disable the CodeBuild trigger and drain queued and active builds. Keep the legacy project available. Confirm that only one publisher can write to production.
 3. Once the workflow is on `main`, run **Build static site** manually on `main` with `deploy` checked. The job checks the current `main` revision before uploading. If `main` has advanced, start a fresh run.
-4. After verification succeeds, open `/neo` and `/upcominglaunches` directly and test navigation from the homepage. The existing distribution can return the homepage for extensionless URLs. Check actual page content on reload as well as the exported `.html` files. Resolve any routing mismatch before enabling automatic publication.
+4. After verification succeeds, test navigation from the homepage and reload each linked page.
 5. Set the repository variable `AUTO_DEPLOY_PRODUCTION` to `true` to publish future pushes to `main`.
 
 To roll back, turn off automatic publication and stop manual deployments. Cancel eligible push and manual runs that are still building, queued or awaiting approval. Let active uploads finish. Confirm that no run can still publish before restoring the saved export to the same bucket. Invalidate `/*` on the distribution and verify the public pages and assets. Only re-enable CodeBuild with the saved filters when GitHub publication is paused and the source revision is safe to deploy.

@@ -7,4 +7,5 @@ export class Configuration {
 	static readonly PEOPLE_IN_SPACE_URL = `${this.BASE_URL}/people`;
 	static readonly UPCOMING_LAUNCHES_URL = `${this.BASE_URL}/upcomingLaunches`;
 	static readonly NEO_URL = `${this.BASE_URL}/neo`;
+	static readonly DEEP_SPACE_URL = `${this.BASE_URL}/deep-space`;
 }

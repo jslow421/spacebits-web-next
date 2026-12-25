@@ -1,12 +1,18 @@
 "use client";
 
 import { Configuration } from "@/.configuration";
+import { isDeepSpaceFeed, type DeepSpaceFeed } from "@/components/deepSpace";
 import type { NearEarthObjects } from "@/models/neoModel";
 import type { UpcomingLaunches } from "@/models/upcomingLaunchModel";
 import axios from "axios";
 import { useEffect, useState } from "react";
 
-function useSpaceFeed<T>(url: string, hasResults: (data: T) => boolean, enabled: boolean) {
+function useSpaceFeed<T>(
+	url: string,
+	hasResults: (data: T) => boolean,
+	enabled: boolean,
+	{ needsApiKey = true, refreshOnRetry = false } = {},
+) {
 	const [attempt, setAttempt] = useState(0);
 	const [response, setResponse] = useState<{ attempt: number; data?: T }>();
 
@@ -18,10 +24,10 @@ function useSpaceFeed<T>(url: string, hasResults: (data: T) => boolean, enabled:
 		async function load() {
 			try {
 				const { data } = await axios.get<T>(url, {
-					headers: {
-						"content-type": "application/json",
-						"x-api-key": Configuration.API_KEY,
-					},
+					headers: needsApiKey
+						? { "content-type": "application/json", "x-api-key": Configuration.API_KEY }
+						: undefined,
+					params: refreshOnRetry && attempt > 0 ? { retry: `${Date.now()}-${attempt}` } : undefined,
 					signal: controller.signal,
 					timeout: 15000,
 				});
@@ -36,7 +42,7 @@ function useSpaceFeed<T>(url: string, hasResults: (data: T) => boolean, enabled:
 
 		void load();
 		return () => controller.abort();
-	}, [url, hasResults, enabled, attempt]);
+	}, [url, hasResults, enabled, needsApiKey, refreshOnRetry, attempt]);
 
 	const current = enabled && response?.attempt === attempt ? response : undefined;
 
@@ -62,4 +68,11 @@ export function useLaunches(enabled = true) {
 
 export function useNeo(enabled = true) {
 	return useSpaceFeed(Configuration.NEO_URL, hasObjects, enabled);
+}
+
+export function useDeepSpace(enabled = true) {
+	return useSpaceFeed<DeepSpaceFeed>(Configuration.DEEP_SPACE_URL, isDeepSpaceFeed, enabled, {
+		needsApiKey: false,
+		refreshOnRetry: true,
+	});
 }

@@ -2,11 +2,13 @@ export class Features {
 	static readonly isNeoEnabled = true;
 	static readonly isUpcomingLaunchesEnabled = true;
 	static readonly isPeopleInSpaceEnabled = false;
+	static readonly isDeepSpaceEnabled = true;
 
 	static readonly available = {
 		neo: "neo",
 		upcomingLaunches: "upcomingLaunches",
 		peopleInSpace: "peopleInSpace",
+		deepSpace: "deepSpace",
 	};
 
 	static isEnabled(feature: string): boolean {
@@ -23,6 +25,8 @@ export class Features {
 				return Features.isUpcomingLaunchesEnabled;
 			case this.available.peopleInSpace:
 				return Features.isPeopleInSpaceEnabled;
+			case this.available.deepSpace:
+				return Features.isDeepSpaceEnabled;
 			default:
 				return false;
 		}

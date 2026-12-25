@@ -1,0 +1,222 @@
+.tracker {
+	position: relative;
+	isolation: isolate;
+}
+
+.tracker::before {
+	position: absolute;
+	z-index: -1;
+	inset: 0 0 auto;
+	height: 20rem;
+	background: radial-gradient(ellipse at 35% 10%, #12344988, transparent 72%);
+	pointer-events: none;
+	content: "";
+}
+
+.panel,
+.pass {
+	min-width: 0;
+	padding: clamp(1rem, 3vw, 1.5rem);
+	border: 1px solid #ffffff1a;
+	border-radius: 1rem;
+	background: #0f141e;
+}
+
+.pass {
+	background: #0c131f;
+}
+
+.world {
+	display: block;
+	width: 100%;
+	margin-top: 1rem;
+	overflow: hidden;
+	border: 1px solid #ffffff20;
+	border-radius: 0.75rem;
+	background: #081522;
+}
+
+.emptyWorld {
+	display: grid;
+}
+
+.land {
+	fill: #264255;
+	stroke: #425f70;
+	stroke-width: 0.65;
+}
+
+.grid {
+	stroke: #859eaf38;
+	stroke-width: 0.65;
+}
+
+.past,
+.future,
+.skyTrack {
+	fill: none;
+	stroke: #67e8f9;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 2.5;
+}
+
+.past {
+	stroke: #a5b4c8;
+	stroke-dasharray: 4 5;
+}
+
+.halo {
+	fill: #a5f3fc45;
+}
+
+.station {
+	fill: #fafafa;
+	stroke: #0891b2;
+	stroke-width: 1.5px;
+}
+
+.stationKey,
+.pastKey,
+.futureKey,
+.startKey,
+.peakKey,
+.endKey {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+}
+
+.stationKey::before,
+.pastKey::before,
+.futureKey::before,
+.startKey::before,
+.peakKey::before,
+.endKey::before {
+	content: "";
+	width: 0.9rem;
+	flex-shrink: 0;
+	border-top: 2px solid #67e8f9;
+}
+
+.pastKey::before {
+	border-top: 2px dashed #a5b4c8;
+}
+
+.stationKey::before,
+.startKey::before,
+.peakKey::before,
+.endKey::before {
+	width: 0.5rem;
+	height: 0.5rem;
+	border: 1px solid #67e8f9;
+	border-radius: 50%;
+	background: white;
+}
+
+.startKey::before {
+	background: transparent;
+}
+
+.peakKey::before {
+	background: white;
+}
+
+.endKey::before {
+	border-radius: 0;
+	background: #67e8f9;
+}
+
+.estimate,
+.older {
+	width: fit-content;
+	padding: 0.2rem 0.65rem;
+	border: 1px solid #67e8f941;
+	border-radius: 1rem;
+	color: #a5f3fc;
+	font-size: 0.75rem;
+	font-weight: 600;
+}
+
+.older {
+	border-color: #fcd34d5c;
+	color: #fde68a;
+}
+
+.primary,
+.secondary {
+	min-height: 2.75rem;
+	padding: 0.5rem 0.9rem;
+	border: 1px solid #67e8f973;
+	border-radius: 0.5rem;
+	background: #163b49;
+	color: #cffafe;
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+.secondary {
+	background: transparent;
+}
+
+.primary:hover,
+.secondary:hover {
+	background: #1b4b5b;
+}
+
+.primary:disabled {
+	opacity: 0.65;
+	cursor: wait;
+}
+
+.input {
+	display: block;
+	width: 100%;
+	min-height: 2.75rem;
+	margin-top: 0.35rem;
+	padding: 0.5rem;
+	border: 1px solid #64748b;
+	border-radius: 0.5rem;
+	background: #0a111b;
+	font-size: 1rem;
+}
+
+.link {
+	color: #67e8f9;
+	font-weight: 600;
+}
+
+.link:hover {
+	text-decoration: underline;
+}
+
+.skyOuter {
+	fill: #091826;
+	stroke: #64748b;
+}
+
+.skyGrid {
+	fill: none;
+	stroke: #52697c;
+	stroke-width: 0.8;
+}
+
+.skyLabels {
+	fill: #cbd5e1;
+	font-size: 12px;
+}
+
+.skyStart,
+.skyPeak {
+	fill: #081522;
+	stroke: #67e8f9;
+	stroke-width: 2;
+}
+
+.skyPeak {
+	fill: #fff;
+}
+
+.skyEnd {
+	fill: #67e8f9;
+}

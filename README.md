@@ -8,6 +8,15 @@
 
 Use Node.js 22 and run `npm ci` followed by `npm run dev`. Open [localhost:3000](http://localhost:3000). Run `npm run lint`, `node --experimental-strip-types --test tests/*.test.mjs` and `npm run build` to check the project and generate `out/`.
 
+## ISS tracker and space weather
+
+The homepage cards, navigation links and pages share independent [feature flags](features.ts). Before enabling either feature, verify that its public endpoint returns a valid snapshot with CORS from the site. To test locally, change the corresponding flag and rebuild. A disabled page still exports its clean URL and makes no feed request.
+
+- [ISS Tracker](https://github.com/jslow421/SpaceBits-services/blob/eefa90926b0a3d8d9d4f82f7f98bfff570f84159/docs/plans/iss.md) uses `/iss`. Pass calculations and location stay in browser memory. The tracker uses Astronomy Engine for the J2000 rotation and Sun position, approximates UT1 with UTC and omits polar motion. Check the position and sighting fixtures before rollout. Estimates depend on NASA’s trajectory and local observing conditions.
+- [Space Weather](https://github.com/jslow421/SpaceBits-services/blob/eefa90926b0a3d8d9d4f82f7f98bfff570f84159/docs/plans/space-weather.md) uses `/space-weather`. The NOAA OVATION maps and planetary Kp outlook expire separately. The night runs from 6 PM to 6 AM in the device’s time zone.
+
+Both maps use [Natural Earth](https://www.naturalearthdata.com/) land outlines from [World Atlas 2.0.2](https://github.com/topojson/world-atlas) ([license](public/world-atlas-license.txt)). The shared [land rings](src/components/land.json) are longitude and latitude pairs from `land-110m.json`, rounded to hundredths of a degree and split at the antimeridian.
+
 ## Page routing
 
 Next.js exports each page as an HTML file. The [SpaceBitsWebPageRoutes viewer request function](cloudfront/SpaceBitsWebPageRoutes.js) maps extensionless page requests such as `/deep-space` and `/deep-space/` to `/deep-space.html`. The root uses CloudFront’s default `index.html`. Files and Next.js navigation payloads keep their original paths.

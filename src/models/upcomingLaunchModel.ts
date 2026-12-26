@@ -27,17 +27,17 @@ export interface Result {
 	slug: string;
 	sort_date: string;
 	suborbital: boolean;
-	t0: string;
+	t0: string | null;
 	tags: Tag[];
 	vehicle: Vehicle;
-	weather_condition: string;
-	weather_icon: string;
-	weather_summary: string;
-	weather_temp: number;
-	weather_updated: string;
-	weather_wind_mph: number;
-	win_close: string;
-	win_open: string;
+	weather_condition: string | null;
+	weather_icon: string | null;
+	weather_summary: string | null;
+	weather_temp: number | null;
+	weather_updated: string | null;
+	weather_wind_mph: number | null;
+	win_close: string | null;
+	win_open: string | null;
 }
 
 export interface Mission {

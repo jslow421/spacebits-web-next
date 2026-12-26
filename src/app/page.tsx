@@ -1,6 +1,7 @@
 "use client";
 
 import { missDistance } from "@/components/approaches";
+import LaunchCredit from "@/components/LaunchCredit";
 import { launchTime, launchTimestamp, launchTitle, upcoming } from "@/components/launches";
 import { useClock } from "@/components/useClock";
 import { useLaunches, useNeo } from "@/components/useSpaceFeed";
@@ -216,6 +217,7 @@ export default function Home() {
 						<ul className="mt-2 divide-y divide-white/10">
 							{launches.slice(0, 3).map((launch) => <LaunchRow key={launch.id} launch={launch} />)}
 						</ul>
+						<LaunchCredit className="border-t border-white/10 py-4" />
 					</section>
 				)}
 				{showObjects && <Asteroids />}

@@ -1,16 +1,31 @@
 import type { Result } from "@/models/upcomingLaunchModel";
 
+export const rocketLaunchLiveUrl = "https://www.rocketlaunch.live";
+
 // A date without a time (or an explicit time zone) can't drive a UTC countdown.
+export function parseTime(value: string | null | undefined): number {
+	if (!value || !/T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) return NaN;
+	return Date.parse(value);
+}
+
 export function launchTimestamp(launch: Result): number {
-	if (!/T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(launch.t0)) return NaN;
-	return Date.parse(launch.t0);
+	return parseTime(launch.t0);
+}
+
+// A closing time before the opening is a mistake in the feed, so it's left out.
+export function windowClose(launch: Result): number {
+	const closes = parseTime(launch.win_close);
+	return closes < parseTime(launch.win_open) ? NaN : closes;
+}
+
+// A launch has passed after its liftoff time or, without one, after its window closes.
+export function hasPassed(launch: Result, now: number): boolean {
+	const timestamp = launchTimestamp(launch);
+	return (Number.isFinite(timestamp) ? timestamp : windowClose(launch)) < now;
 }
 
 export function upcoming(launches: Result[], now: number): Result[] {
-	return launches.filter((launch) => {
-		const timestamp = launchTimestamp(launch);
-		return !Number.isFinite(timestamp) || timestamp >= now;
-	});
+	return launches.filter((launch) => !hasPassed(launch, now));
 }
 
 export function launchTitle(launch: Result): string {
@@ -28,7 +43,94 @@ const utcTime = new Intl.DateTimeFormat("en-GB", {
 	timeZone: "UTC",
 });
 
+const utcDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
 export function launchTime(launch: Result): string {
 	const timestamp = launchTimestamp(launch);
 	return Number.isFinite(timestamp) ? `${utcTime.format(timestamp)} UTC` : "Time TBD";
+}
+
+export type ScheduleTime = { iso: string; text: string };
+
+export type LaunchSchedule = {
+	liftoff?: ScheduleTime;
+	window?: { label: string; opens?: ScheduleTime; closes?: ScheduleTime; datesShown: boolean };
+};
+
+function scheduleTime(timestamp: number, withDate: boolean): ScheduleTime {
+	const time = utcTime.format(timestamp);
+	return { iso: new Date(timestamp).toISOString(), text: withDate ? `${utcDate.format(timestamp)} ${time}` : time };
+}
+
+// The exact liftoff time and the launch window, leaving out whatever would only repeat the liftoff.
+export function launchSchedule(launch: Result, now: number): LaunchSchedule {
+	const liftoff = launchTimestamp(launch);
+	let opens = parseTime(launch.win_open);
+	let closes = windowClose(launch);
+
+	if (Number.isFinite(liftoff)) {
+		if (opens === liftoff) opens = NaN;
+		if (closes === liftoff && !Number.isFinite(opens)) closes = NaN;
+	} else if (closes === opens) {
+		closes = NaN;
+	}
+
+	// Dates are only needed when a time falls on another day than the launch itself.
+	const times = [liftoff, opens, closes].filter(Number.isFinite);
+	const datesShown = new Set(times.map((time) => utcDate.format(time))).size > 1;
+	const schedule: LaunchSchedule = {};
+	if (Number.isFinite(liftoff)) schedule.liftoff = scheduleTime(liftoff, false);
+
+	const hasOpening = Number.isFinite(opens);
+	const hasClosing = Number.isFinite(closes);
+	if (hasOpening || hasClosing) {
+		const label = hasOpening && hasClosing
+			? "Window"
+			: hasOpening
+				? `Window ${opens > now ? "opens" : "opened"}`
+				: `Window ${closes > now ? "closes" : "closed"}`;
+		schedule.window = {
+			label,
+			opens: hasOpening ? scheduleTime(opens, datesShown) : undefined,
+			closes: hasClosing ? scheduleTime(closes, datesShown) : undefined,
+			datesShown,
+		};
+	}
+	return schedule;
+}
+
+// The backend stores a missing temperature as 0, so a 0 needs the summary to back it up.
+function temperature(launch: Result): number | undefined {
+	const value = launch.weather_temp;
+	if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+	if (value !== 0) return value;
+	const summary = /^Temp:[ \t]*(-?\d+(?:\.\d+)?)[ \t]*$/m.exec(launch.weather_summary ?? "")?.[1];
+	return summary !== undefined && Number(summary) === 0 ? 0 : undefined;
+}
+
+export function padWeather(launch: Result): { forecast: string; updated?: ScheduleTime } | undefined {
+	const condition = launch.weather_condition?.trim();
+	if (!condition) return undefined;
+
+	const degrees = temperature(launch);
+	const wind = launch.weather_wind_mph;
+	const updated = parseTime(launch.weather_updated);
+	return {
+		forecast: [
+			condition,
+			degrees !== undefined && `${Math.round(degrees)}°F`,
+			typeof wind === "number" && Number.isFinite(wind) && `wind ${Math.round(wind)} mph`,
+		].filter(Boolean).join(" · "),
+		updated: Number.isFinite(updated) ? scheduleTime(updated, true) : undefined,
+	};
+}
+
+export function launchTags(launch: Result): string[] {
+	return [...new Set((launch.tags ?? []).map((tag) => tag.text?.trim()).filter(Boolean))];
+}
+
+// True for a #launch-<id> link whose launch has dropped out of the schedule.
+export function isMissingLaunch(hash: string, launches: Result[]): boolean {
+	const id = /^#launch-(\d+)$/.exec(hash)?.[1];
+	return id !== undefined && !launches.some((launch) => String(launch.id) === id);
 }

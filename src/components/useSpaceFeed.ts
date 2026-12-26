@@ -5,6 +5,7 @@ import { isIssFeed, type IssFeed } from "@/app/iss/feed";
 import { isPeopleFeed } from "@/app/peopleinspace/feed";
 import { isWeatherFeed, type WeatherFeed } from "@/app/space-weather/feed";
 import { isDeepSpaceFeed, type DeepSpaceFeed } from "@/components/deepSpace";
+import { isLaunchResultsFeed, type LaunchResultsFeed } from "@/components/launchResults";
 import type { NearEarthObjects } from "@/models/neoModel";
 import type { PeopleInSpaceModel } from "@/models/peopleModel";
 import type { UpcomingLaunches } from "@/models/upcomingLaunchModel";
@@ -117,4 +118,8 @@ export function useSpaceWeather(enabled = true) {
 
 export function usePeople(enabled = true) {
 	return useSpaceFeed<PeopleInSpaceModel>(Configuration.PEOPLE_IN_SPACE_URL, isPeopleFeed, enabled, publicForecast);
+}
+
+export function useLaunchResults(enabled = true) {
+	return useSpaceFeed<LaunchResultsFeed>(Configuration.LAUNCH_RESULTS_URL, isLaunchResultsFeed, enabled, publicForecast);
 }

@@ -15,9 +15,11 @@ import { Features } from "~/features";
 
 const IssCard = dynamic(() => import("./iss/IssCard"));
 const WeatherCard = dynamic(() => import("./space-weather/WeatherCard"));
+const RecentLaunches = dynamic(() => import("@/components/RecentLaunches"));
 const showIss = Features.isEnabled(Features.available.iss);
 const showWeather = Features.isEnabled(Features.available.spaceWeather);
 const showLaunches = Features.isEnabled(Features.available.upcomingLaunches);
+const showLaunchResults = Features.isEnabled(Features.available.launchResults);
 const showObjects = Features.isEnabled(Features.available.neo);
 const showDeepSpace = Features.isEnabled(Features.available.deepSpace);
 
@@ -217,6 +219,7 @@ export default function Home() {
 					</section>
 				)}
 				{showObjects && <Asteroids />}
+				{showLaunchResults && <RecentLaunches now={now} />}
 				{(showIss || showWeather) && (
 					<div className={`col-span-full grid gap-6 ${showIss && showWeather ? "lg:grid-cols-2" : ""}`}>
 						{showIss && <IssCard now={now} />}

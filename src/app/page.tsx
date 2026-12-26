@@ -2,7 +2,7 @@
 
 import { missDistance } from "@/components/approaches";
 import LaunchCredit from "@/components/LaunchCredit";
-import { launchTime, launchTimestamp, launchTitle, upcoming } from "@/components/launches";
+import { launchTime, launchTimestamp, launchTitle, upcoming, windowOpening } from "@/components/launches";
 import { useClock } from "@/components/useClock";
 import { useLaunches, useNeo } from "@/components/useSpaceFeed";
 import VoyagerCard from "@/components/VoyagerCard";
@@ -55,6 +55,7 @@ function Countdown({ remaining }: { remaining: number }) {
 function Mission({ launch, now }: { launch: Result; now: number }) {
 	const site = launch.pad?.location;
 	const timestamp = launchTimestamp(launch);
+	const opening = windowOpening(launch, now);
 	return (
 		<>
 			<p className="flex items-center gap-3 text-xs font-semibold tracking-[0.19em] text-cyan-300 uppercase">
@@ -79,7 +80,16 @@ function Mission({ launch, now }: { launch: Result; now: number }) {
 			{Number.isFinite(timestamp) ? (
 				<Countdown remaining={timestamp - now} />
 			) : (
-				<p className="mt-8 text-xl">{launch.date_str || "Date TBD"} · Time TBD</p>
+				<p className="mt-8 text-xl">
+					{launch.date_str || "Date TBD"} ·{" "}
+					{opening ? (
+						<>
+							{opening.label} <time dateTime={opening.time.iso} className="whitespace-nowrap">{opening.time.text} UTC</time>
+						</>
+					) : (
+						"Time TBD"
+					)}
+				</p>
 			)}
 			<Link
 				href={`/upcominglaunches#launch-${launch.id}`}
@@ -114,8 +124,9 @@ function FeedError({ retry }: { retry: () => void }) {
 	);
 }
 
-function LaunchRow({ launch }: { launch: Result }) {
+function LaunchRow({ launch, now }: { launch: Result; now: number }) {
 	const vehicle = launch.vehicle?.name;
+	const opening = windowOpening(launch, now);
 	return (
 		<li>
 			<Link href={`/upcominglaunches#launch-${launch.id}`} className="group flex items-center gap-3 py-4 sm:gap-4">
@@ -134,9 +145,19 @@ function LaunchRow({ launch }: { launch: Result }) {
 				</div>
 				<div className="ml-auto shrink-0 text-right">
 					<p className="text-sm font-medium">{launch.date_str || "Date TBD"}</p>
-					<p className="mt-1 text-xs text-slate-400 sm:text-sm">{launchTime(launch)}</p>
+					<p className="mt-1 text-xs text-slate-400 sm:text-sm">
+						{opening ? (
+							<>
+								{/* Two lines, to leave room for the mission name. */}
+								<span className="block">{opening.label}</span>{" "}
+								<time dateTime={opening.time.iso}>{opening.time.text} UTC</time>
+							</>
+						) : (
+							launchTime(launch)
+						)}
+					</p>
 				</div>
-				<ChevronRightIcon className="hidden size-4 text-slate-500 group-hover:text-cyan-300 sm:block" aria-hidden />
+				<ChevronRightIcon className="hidden size-4 shrink-0 text-slate-500 group-hover:text-cyan-300 sm:block" aria-hidden />
 			</Link>
 		</li>
 	);
@@ -215,7 +236,7 @@ export default function Home() {
 						{error && <FeedError retry={retry} />}
 						{data && !launches.length && <p className="py-8 text-slate-400">No upcoming launches listed.</p>}
 						<ul className="mt-2 divide-y divide-white/10">
-							{launches.slice(0, 3).map((launch) => <LaunchRow key={launch.id} launch={launch} />)}
+							{now && launches.slice(0, 3).map((launch) => <LaunchRow key={launch.id} launch={launch} now={now} />)}
 						</ul>
 						<LaunchCredit className="border-t border-white/10 py-4" />
 					</section>

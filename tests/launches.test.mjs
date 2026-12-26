@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { calendarEvent, defaultDurationMs, googleCalendarUrl, icsFile } from "../src/components/launchCalendar.ts";
 import {
-	hasPassed, isMissingLaunch, launchSchedule, launchTags, launchTime, launchTimestamp, padWeather, upcoming,
+	hasPassed, isMissingLaunch, launchSchedule, launchTags, launchTime, launchTimestamp, padWeather, upcoming, windowOpening,
 } from "../src/components/launches.ts";
 import { shareLink } from "../src/components/shareLink.ts";
 
@@ -57,6 +57,18 @@ test("the window opening is labelled as such, never as liftoff", () => {
 	assert.equal(line({ win_open: null, win_close: "2026-12-26T23:30Z" }), "Window closes 23:30 UTC");
 	assert.equal(line({ win_open: null }), "Time TBD");
 	assert.equal(line({ win_open: "2026-12-26" }), "Time TBD");
+});
+
+test("the window opening stands in only for a missing liftoff time", () => {
+	assert.deepEqual(windowOpening(launch(), now), {
+		label: "Window opens",
+		time: { iso: "2026-12-26T20:00:00.000Z", text: "20:00" },
+	});
+	assert.equal(windowOpening(launch(), Date.parse("2026-12-26T21:00Z")).label, "Window opened");
+	// A closing time doesn't change what the homepage says about the opening.
+	assert.equal(windowOpening(launch({ win_close: "2026-12-26T23:30Z" }), now).label, "Window opens");
+	assert.equal(windowOpening(launch({ t0: "2026-12-28T09:44Z" }), now), undefined);
+	for (const win_open of [null, "", "2026-12-26"]) assert.equal(windowOpening(launch({ win_open }), now), undefined);
 });
 
 test("a window around an exact liftoff doesn't repeat it", () => {

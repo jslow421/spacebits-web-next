@@ -62,6 +62,17 @@ function scheduleTime(timestamp: number, withDate: boolean): ScheduleTime {
 	return { iso: new Date(timestamp).toISOString(), text: withDate ? `${utcDate.format(timestamp)} ${time}` : time };
 }
 
+function openingLabel(opens: number, now: number) {
+	return `Window ${opens > now ? "opens" : "opened"}`;
+}
+
+// What to show in place of a liftoff time that isn't known yet. It is never the liftoff itself.
+export function windowOpening(launch: Result, now: number): { label: string; time: ScheduleTime } | undefined {
+	const opens = parseTime(launch.win_open);
+	if (Number.isFinite(launchTimestamp(launch)) || !Number.isFinite(opens)) return undefined;
+	return { label: openingLabel(opens, now), time: scheduleTime(opens, false) };
+}
+
 // The exact liftoff time and the launch window, leaving out whatever would only repeat the liftoff.
 export function launchSchedule(launch: Result, now: number): LaunchSchedule {
 	const liftoff = launchTimestamp(launch);
@@ -87,7 +98,7 @@ export function launchSchedule(launch: Result, now: number): LaunchSchedule {
 		const label = hasOpening && hasClosing
 			? "Window"
 			: hasOpening
-				? `Window ${opens > now ? "opens" : "opened"}`
+				? openingLabel(opens, now)
 				: `Window ${closes > now ? "closes" : "closed"}`;
 		schedule.window = {
 			label,

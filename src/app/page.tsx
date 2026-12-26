@@ -1,14 +1,14 @@
 "use client";
 
-import { missDistance } from "@/components/approaches";
+import { closestApproach } from "@/components/approaches";
 import LaunchCredit from "@/components/LaunchCredit";
-import { launchTime, launchTimestamp, launchTitle, upcoming, windowOpening } from "@/components/launches";
+import LaunchRow from "@/components/LaunchRow";
+import { launchTimestamp, launchTitle, upcoming, windowOpening } from "@/components/launches";
 import { useClock } from "@/components/useClock";
 import { useLaunches, useNeo } from "@/components/useSpaceFeed";
 import VoyagerCard from "@/components/VoyagerCard";
-import { getImageForType, getRocketType } from "@/models/rockets";
 import type { Result } from "@/models/upcomingLaunchModel";
-import { ArrowRightIcon, ChevronRightIcon, GlobeAltIcon, MapPinIcon, RocketLaunchIcon } from "@heroicons/react/24/outline";
+import { ArrowRightIcon, GlobeAltIcon, MapPinIcon, RocketLaunchIcon } from "@heroicons/react/24/outline";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
@@ -124,53 +124,11 @@ function FeedError({ retry }: { retry: () => void }) {
 	);
 }
 
-function LaunchRow({ launch, now }: { launch: Result; now: number }) {
-	const vehicle = launch.vehicle?.name;
-	const opening = windowOpening(launch, now);
-	return (
-		<li>
-			<Link href={`/upcominglaunches#launch-${launch.id}`} className="group flex items-center gap-3 py-4 sm:gap-4">
-				<Image
-					src={getImageForType(getRocketType(vehicle))}
-					alt=""
-					width={56}
-					height={56}
-					className="size-11 shrink-0 rounded-lg object-cover sm:size-14"
-				/>
-				<div className="min-w-0">
-					<h3 className="truncate text-sm font-semibold group-hover:text-cyan-300 sm:text-base">{launchTitle(launch)}</h3>
-					<p className="mt-1 truncate text-xs text-slate-400 sm:text-sm">
-						{[launch.provider?.name, vehicle].filter(Boolean).join(" · ")}
-					</p>
-				</div>
-				<div className="ml-auto shrink-0 text-right">
-					<p className="text-sm font-medium">{launch.date_str || "Date TBD"}</p>
-					<p className="mt-1 text-xs text-slate-400 sm:text-sm">
-						{opening ? (
-							<>
-								{/* Two lines, to leave room for the mission name. */}
-								<span className="block">{opening.label}</span>{" "}
-								<time dateTime={opening.time.iso}>{opening.time.text} UTC</time>
-							</>
-						) : (
-							launchTime(launch)
-						)}
-					</p>
-				</div>
-				<ChevronRightIcon className="hidden size-4 shrink-0 text-slate-500 group-hover:text-cyan-300 sm:block" aria-hidden />
-			</Link>
-		</li>
-	);
-}
-
 function Asteroids() {
 	const { data, error, isLoading, retry } = useNeo();
 	const objects = data?.data?.near_earth_objects ?? [];
 	const count = data?.data?.element_count ?? objects.length;
-	const closest = objects
-		.map((object) => ({ name: object.name, distance: missDistance(object) }))
-		.filter(({ distance }) => Number.isFinite(distance))
-		.sort((a, b) => a.distance - b.distance)[0];
+	const closest = closestApproach(objects);
 
 	return (
 		<section className="overflow-hidden rounded-2xl border border-white/10 bg-[#0f141e] p-5 sm:p-7">
@@ -191,7 +149,7 @@ function Asteroids() {
 						<div className="flex flex-wrap items-end justify-between gap-2 border-t border-white/10 pt-5">
 							<div>
 								<p className="text-sm text-slate-400">Closest approach</p>
-								<p className="mt-1 font-semibold">{closest.name || "Unnamed object"}</p>
+								<p className="mt-1 font-semibold">{closest.object.name || "Unnamed object"}</p>
 							</div>
 							<p className="font-medium tabular-nums">
 								{Math.round(closest.distance).toLocaleString("en-US")} <span className="text-slate-400">mi</span>

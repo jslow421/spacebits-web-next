@@ -4,7 +4,7 @@ import FeedRetry from "@/components/FeedRetry";
 import { useIss } from "@/components/useSpaceFeed";
 import { ArrowRightIcon, GlobeAltIcon, MapPinIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Features } from "~/features";
 import { compass, formatDuration, formatLocalTime, segmentAt, timeSegments, trajectoryStatus } from "./feed";
 import { requestLocation, useObserver } from "./useObserver";
@@ -12,7 +12,10 @@ import { usePasses } from "./usePasses";
 
 const enabled = Features.isEnabled(Features.available.iss);
 
-export default function IssCard({ now }: { now: number | undefined }) {
+export default function IssCard({ now, passNote }: {
+	now: number | undefined;
+	passNote?: (start: number) => ReactNode;
+}) {
 	const { data, error, isLoading, retry, retryAt } = useIss(enabled);
 	const observer = useObserver();
 	const segments = useMemo(() => data ? timeSegments(data) : [], [data]);
@@ -57,6 +60,7 @@ export default function IssCard({ now }: { now: number | undefined }) {
 				</div>
 			) : pass ? (
 				<div className="space-y-1">
+					{passNote?.(pass.start.time)}
 					<p className="font-semibold text-white">
 						{now !== undefined && pass.start.time < now && "In progress · "}
 						<time dateTime={new Date(pass.start.time).toISOString()}>{formatLocalTime(pass.start.time)}</time>

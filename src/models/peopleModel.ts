@@ -1,13 +1,11 @@
-export class PeopleInSpaceModel {
-	update_date: string | undefined;
-	people: PersonInSpace[] | undefined;
-	message: string | undefined;
-	number: number | undefined;
+export interface PeopleInSpaceModel {
+	update_time?: string;
+	people: PersonInSpace[];
 }
 
-export class PersonInSpace {
-	name: string | undefined;
-	craft: string | undefined;
-	imgUrl: string | undefined;
-	search_string: string | undefined;
+export interface PersonInSpace {
+	name: string;
+	craft?: string;
+	imgUrl?: string;
+	search_string?: string;
 }

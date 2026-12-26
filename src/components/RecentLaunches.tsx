@@ -3,7 +3,7 @@
 import { formatLocalTime } from "@/app/space-weather/outlook";
 import FeedRetry from "@/components/FeedRetry";
 import {
-	isOutOfDate, launchDetails, launchLibraryUrl, launchOutcome, outcomeLabels, previewCount,
+	isOutOfDate, launchDetails, launchLibraryUrl, launchOutcome, outcomeLabels, previewCount, validLaunches,
 	type LaunchResult, type OutcomeKey,
 } from "@/components/launchResults";
 import { useLaunchResults } from "@/components/useSpaceFeed";
@@ -29,7 +29,7 @@ function ResultRow({ launch }: { launch: LaunchResult }) {
 
 	return (
 		<li className="grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:grid-rows-[auto_1fr]">
-			<h3 className="text-sm font-semibold wrap-anywhere sm:text-base">{launch.name}</h3>
+			<h3 tabIndex={-1} className="text-sm font-semibold wrap-anywhere sm:text-base">{launch.name}</h3>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:row-span-2 sm:flex-col sm:items-end sm:self-start">
 				<p className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${className}`}>
 					<Icon aria-hidden className="size-4" />
@@ -71,8 +71,9 @@ export default function RecentLaunches({ now }: { now: number | undefined }) {
 	const { data, isLoading, error, retry, retryAt } = useLaunchResults();
 	const [showAll, setShowAll] = useState(false);
 	const heading = useRef<HTMLHeadingElement>(null);
+	const list = useRef<HTMLOListElement>(null);
 	const toggle = useRef<HTMLButtonElement>(null);
-	const launches = data?.launches ?? [];
+	const launches = data ? validLaunches(data) : [];
 	const outOfDate = data && now !== undefined && isOutOfDate(data.updated_at, now);
 	const coolingDown = retryAt !== undefined && now !== undefined && retryAt > now;
 
@@ -84,8 +85,12 @@ export default function RecentLaunches({ now }: { now: number | undefined }) {
 
 	function toggleAll() {
 		setShowAll(!showAll);
-		// Collapsing a long list would otherwise leave the button above the viewport.
-		if (showAll) requestAnimationFrame(() => toggle.current?.scrollIntoView({ block: "nearest" }));
+		requestAnimationFrame(() => {
+			// Collapsing a long list would otherwise leave the button above the viewport.
+			if (showAll) toggle.current?.scrollIntoView({ block: "nearest" });
+			// The new rows appear above the button, so start reading at the first of them.
+			else list.current?.querySelectorAll("h3")[previewCount]?.focus();
+		});
 	}
 
 	return (
@@ -130,7 +135,7 @@ export default function RecentLaunches({ now }: { now: number | undefined }) {
 				</div>
 			)}
 			{launches.length > 0 && (
-				<ol id="recent-launches-list" role="list" className="mt-2 divide-y divide-white/10">
+				<ol ref={list} id="recent-launches-list" role="list" className="mt-2 divide-y divide-white/10">
 					{(showAll ? launches : launches.slice(0, previewCount)).map((launch) => (
 						<ResultRow key={launch.id} launch={launch} />
 					))}
@@ -138,7 +143,7 @@ export default function RecentLaunches({ now }: { now: number | undefined }) {
 			)}
 			{launches.length > previewCount && (
 				<button ref={toggle} type="button" aria-expanded={showAll} aria-controls="recent-launches-list" onClick={toggleAll}
-					className="mt-2 flex items-center gap-1.5 py-2 text-sm font-semibold text-cyan-300 hover:underline"
+					className="mt-2 flex scroll-mt-24 items-center gap-1.5 py-2 text-sm font-semibold text-cyan-300 hover:underline"
 				>
 					{showAll ? "Show fewer launches" : `Show all ${launches.length} launches`}
 					<ChevronDownIcon aria-hidden className={`size-4 ${showAll ? "rotate-180" : ""}`} />

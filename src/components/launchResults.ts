@@ -21,7 +21,7 @@ export type LaunchResult = {
 
 export type LaunchResultsFeed = {
 	updated_at: string;
-	launches: LaunchResult[];
+	launches: unknown[];
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -40,9 +40,14 @@ function isLaunchResult(value: unknown): value is LaunchResult {
 		&& typeof value.name === "string" && value.name.trim() !== "" && isTimestamp(value.launched_at);
 }
 
+// A bad entry is left out. A list with nothing usable in it counts as a bad response.
 export function isLaunchResultsFeed(data: unknown): data is LaunchResultsFeed {
-	return isRecord(data) && isTimestamp(data.updated_at)
-		&& Array.isArray(data.launches) && data.launches.every(isLaunchResult);
+	return isRecord(data) && isTimestamp(data.updated_at) && Array.isArray(data.launches)
+		&& (data.launches.length === 0 || data.launches.some(isLaunchResult));
+}
+
+export function validLaunches(feed: LaunchResultsFeed): LaunchResult[] {
+	return feed.launches.filter(isLaunchResult);
 }
 
 export type OutcomeKey = "success" | "partial_failure" | "failure" | "in_flight" | "unconfirmed";

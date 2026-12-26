@@ -6,11 +6,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import {
-	isLaunchResultsFeed, isOutOfDate, launchDetails, launchOutcome, outcomeLabels, staleAfterMs,
+	isLaunchResultsFeed, isOutOfDate, launchDetails, launchOutcome, outcomeLabels, staleAfterMs, validLaunches,
 } from "../src/components/launchResults.ts";
 
 const require = createRequire(import.meta.url);
-const source = fileURLToPath(new URL("../src/", import.meta.url));
+const root = fileURLToPath(new URL("../", import.meta.url));
+const source = join(root, "src/");
 const now = Date.parse("2026-12-26T12:00:00Z");
 
 // Node can't read TSX or the path aliases, so compile the app's modules here.
@@ -26,8 +27,9 @@ function load(file, mocks, cache = new Map()) {
 	cache.set(file, loaded);
 	const resolve = (id) => {
 		if (id in mocks) return mocks[id];
-		if (!id.startsWith("@/") && !id.startsWith(".")) return require(id);
-		const base = id.startsWith("@/") ? join(source, id.slice(2)) : join(dirname(file), id);
+		if (!/^(@\/|~\/|\.)/.test(id)) return require(id);
+		const base = id.startsWith("@/") ? join(source, id.slice(2))
+			: id.startsWith("~/") ? join(root, id.slice(2)) : join(dirname(file), id);
 		return load([".ts", ".tsx", ""].map((extension) => base + extension).find((path) => existsSync(path)), mocks, cache);
 	};
 	new Function("require", "module", "exports", outputText)(resolve, loaded, loaded.exports);
@@ -70,6 +72,43 @@ function render(state, at = now) {
 }
 
 const textOf = (markup) => markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+// The live region holds no nested blocks, so it ends at the first closing tag of its own kind.
+const statusOf = (markup) => textOf(markup.match(/<div role="status"[^>]*>.*?<\/div>/)?.[0] ?? "");
+
+function* elements(node) {
+	if (Array.isArray(node)) {
+		for (const child of node) yield* elements(child);
+	} else if (node?.props) {
+		yield node;
+		yield* elements(node.props.children);
+	}
+}
+
+// Calls the section as a function, keeping its state, so that its click handlers can be run.
+function interact(state) {
+	const values = [];
+	const refs = [];
+	let value, ref;
+	const react = {
+		useState(initial) {
+			const slot = value++;
+			if (!(slot in values)) values[slot] = initial;
+			return [values[slot], (next) => { values[slot] = next; }];
+		},
+		useRef() {
+			return refs[ref++] ??= { current: null };
+		},
+	};
+	const { default: RecentLaunches } = load(join(source, "components/RecentLaunches.tsx"), {
+		react,
+		"@/components/useSpaceFeed": { useLaunchResults: () => state },
+	});
+	return () => {
+		value = ref = 0;
+		return [...elements(RecentLaunches({ now }))];
+	};
+}
 
 // Just enough of React to drive the shared feed hook without a browser.
 function feedHook(get) {
@@ -116,6 +155,7 @@ test("accepts the contract, including nulls, unknown outcomes and fields added l
 	assert.equal(isLaunchResultsFeed(snapshot([])), true);
 	assert.equal(isLaunchResultsFeed({ ...data, source: "new" }), true);
 	assert.equal(isLaunchResultsFeed(snapshot([launch(1, { ...bare, outcome: "scrubbed", extra: 1 })])), true);
+	assert.equal(isLaunchResultsFeed(snapshot([null, launch(1)])), true);
 });
 
 test("rejects malformed bodies", () => {
@@ -132,13 +172,37 @@ test("rejects malformed bodies", () => {
 		snapshot([launch(1, { id: "" })]),
 		snapshot([launch(1, { name: " " })]),
 		snapshot([launch(1, { launched_at: "2026-12-24" })]),
+		snapshot([null, launch(1, { name: null })]),
 	]) assert.equal(isLaunchResultsFeed(invalid), false);
 });
 
-test("labels each outcome distinctly and treats anything else as unconfirmed", () => {
-	const keys = ["success", "partial_failure", "failure", "in_flight", "unconfirmed"];
+test("leaves out bad entries and keeps the rest", () => {
+	const data = snapshot([
+		launch(1, { name: " " }), launch(2), null, launch(3, { name: null }), launch(4, { launched_at: "soon" }), launch(5),
+	]);
+	assert.deepEqual(validLaunches(data), [launch(2), launch(5)]);
+	const markup = render({ data });
+	assert.deepEqual([...markup.matchAll(/<h3[^>]*>[^<]*Group 10-(\d)/g)].map((match) => match[1]), ["2", "5"]);
+	assert.doesNotMatch(markup, /unavailable|<button/);
+});
+
+test("renders each outcome with its own label", () => {
+	for (const [outcome, label] of [
+		["success", "Success"],
+		["partial_failure", "Partial failure"],
+		["failure", "Failure"],
+		["in_flight", "In flight"],
+		["unconfirmed", "Unconfirmed"],
+		["scrubbed", "Unconfirmed"],
+	]) {
+		const markup = render({ data: snapshot([launch(1, { outcome })]) });
+		assert.equal(markup.match(/Outcome: <\/span>([^<]*)<\/p>/)?.[1], label, outcome);
+	}
+});
+
+test("treats anything it doesn't know as unconfirmed", () => {
+	const keys = Object.keys(outcomeLabels);
 	assert.deepEqual(keys.map(launchOutcome), keys);
-	assert.equal(new Set(keys.map((key) => outcomeLabels[key])).size, 5);
 	for (const unknown of ["scrubbed", "", "SUCCESS", "constructor", "__proto__", null, undefined, 3]) {
 		assert.equal(launchOutcome(unknown), "unconfirmed");
 	}
@@ -163,16 +227,16 @@ test("is out of date only when more than three hours old", () => {
 
 test("announces loading while keeping the credit visible", () => {
 	const markup = render({ isLoading: true });
-	assert.match(markup, /role="status"[^>]*><p[^>]*>Loading recent launches…/);
+	assert.equal(statusOf(markup).trim(), "Loading recent launches…");
 	assert.match(markup, /href="https:\/\/thespacedevs\.com\/llapi"[^>]*>Launch Library 2 by The Space Devs/);
 	assert.doesNotMatch(markup, /<ol|<button|Last updated|out of date/);
 });
 
 test("holds the retry button for the 503 cooldown", () => {
 	const markup = render({ error: true, retryAt: now + 60_000 });
-	assert.match(textOf(markup), /Recent launches are unavailable\. You can try again shortly\./);
+	assert.match(statusOf(markup), /Recent launches are unavailable\. You can try again shortly\./);
 	assert.match(markup, /<button[^>]*disabled=""[^>]*>Try again in 60s<\/button>/);
-	assert.doesNotMatch(markup.match(/role="status".*?<\/div>/)[0], /Try again in/);
+	assert.doesNotMatch(statusOf(markup), /Try again in/);
 
 	const ready = render({ error: true, retryAt: now + 60_000 }, now + 60_000);
 	assert.match(ready, /<button(?![^>]*disabled="")[^>]*>Try again<\/button>/);
@@ -180,7 +244,7 @@ test("holds the retry button for the 503 cooldown", () => {
 
 test("offers an immediate retry after a network failure", () => {
 	const markup = render({ error: true });
-	assert.match(textOf(markup), /Recent launches are unavailable\./);
+	assert.match(statusOf(markup), /Recent launches are unavailable\./);
 	assert.match(markup, /<button(?![^>]*disabled="")[^>]*>Try again<\/button>/);
 	assert.doesNotMatch(markup, /shortly|<ol/);
 });
@@ -189,7 +253,7 @@ test("warns about old results but keeps showing them", () => {
 	const data = snapshot();
 	assert.doesNotMatch(render({ data }), /out of date/);
 	const markup = render({ data }, Date.parse("2026-12-26T14:05:23Z"));
-	assert.match(markup, /Results may be out of date/);
+	assert.match(statusOf(markup), /Results may be out of date/);
 	assert.match(markup, /Starlink Group 10-1/);
 	assert.match(markup, /Last updated <time dateTime="2026-12-26T11:05:22Z">/);
 });
@@ -220,6 +284,76 @@ test("omits missing fields and still labels a failure without a reason", () => {
 	const reason = render({ data: snapshot([launch(1, { outcome: "failure", failure_reason: "Stage two shut down early." })]) });
 	assert.match(textOf(reason), /Mission and failure details for Falcon 9/);
 	assert.match(textOf(reason), /Failure reason: Stage two shut down early\./);
+});
+
+test("shows the rest on request, starting at the fourth, and collapses again", (t) => {
+	const previous = globalThis.requestAnimationFrame;
+	t.after(() => { globalThis.requestAnimationFrame = previous; });
+	globalThis.requestAnimationFrame = (callback) => callback();
+
+	const renderSection = interact({ data: snapshot([1, 2, 3, 4, 5].map((number) => launch(number))) });
+	const focused = [];
+	let scrolls = 0;
+	function view() {
+		const tree = renderSection();
+		const list = tree.find((element) => element.type === "ol");
+		const button = tree.find((element) => element.props["aria-controls"] === list.props.id);
+		list.props.ref.current = {
+			querySelectorAll: () => [1, 2, 3, 4, 5].map((number) => ({ focus: () => focused.push(number) })),
+		};
+		button.props.ref.current = { scrollIntoView: () => scrolls++ };
+		return { rows: list.props.children.length, button: button.props };
+	}
+
+	let { rows, button } = view();
+	assert.deepEqual([rows, button["aria-expanded"]], [3, false]);
+	button.onClick();
+	({ rows, button } = view());
+	assert.deepEqual([rows, button["aria-expanded"]], [5, true]);
+	assert.deepEqual([focused, scrolls], [[4], 0]);
+	button.onClick();
+	({ rows, button } = view());
+	assert.deepEqual([rows, button["aria-expanded"]], [3, false]);
+	assert.deepEqual([focused, scrolls], [[4], 1]);
+});
+
+test("asks the feed again from Try again and keeps focus in the section", () => {
+	let retries = 0;
+	let focuses = 0;
+	const tree = interact({ error: true, retry: () => retries++ })();
+	tree.find((element) => element.type === "h2").props.ref.current = { focus: () => focuses++ };
+	const retry = tree.find((element) => element.type.name === "FeedRetry");
+	retry.type(retry.props).props.onClick();
+	assert.deepEqual([retries, focuses], [1, 1]);
+});
+
+test("is on the homepage, after upcoming launches", async () => {
+	const { createElement } = require("react");
+	const { renderToStaticMarkup } = require("react-dom/server");
+	const pending = [];
+	const stub = () => ({ __esModule: true, default: () => null });
+	const loading = () => ({ isLoading: true });
+	const { default: Home } = load(join(source, "app/page.tsx"), {
+		"next/dynamic": {
+			__esModule: true,
+			default(importer) {
+				let Component;
+				pending.push(importer().then((loaded) => { Component = loaded.default; }));
+				return (props) => createElement(Component, props);
+			},
+		},
+		"next/image": stub(),
+		"next/link": stub(),
+		"./iss/IssCard": stub(),
+		"./space-weather/WeatherCard": stub(),
+		"@/components/VoyagerCard": stub(),
+		"@/components/useSpaceFeed": {
+			useLaunches: loading, useNeo: loading, useLaunchResults: () => ({ data: snapshot() }),
+		},
+	});
+	await Promise.all(pending);
+	const markup = renderToStaticMarkup(createElement(Home));
+	assert.match(textOf(markup), /Upcoming launches.*Recent launches.*Starlink Group 10-1/);
 });
 
 test("renders feed text as text", () => {

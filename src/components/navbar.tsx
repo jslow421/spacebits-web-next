@@ -28,6 +28,7 @@ const navigation = [
 	{
 		label: "Sky Watch",
 		pages: [
+			...page(available.tonight, "Tonight", "/tonight"),
 			...page(available.spaceWeather, "Space Weather", "/space-weather"),
 			...page(available.neo, "Near-Earth Objects", "/neo"),
 		],

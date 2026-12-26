@@ -17,6 +17,10 @@ The homepage cards, navigation links and pages share independent [feature flags]
 
 Both maps use [Natural Earth](https://www.naturalearthdata.com/) land outlines from [World Atlas 2.0.2](https://github.com/topojson/world-atlas) ([license](public/world-atlas-license.txt)). The shared [land rings](src/components/land.json) are longitude and latitude pairs from `land-110m.json`, rounded to hundredths of a degree and split at the antimeridian.
 
+## Tonight
+
+`/tonight` puts the next ISS pass, the aurora outlook, upcoming launches and the closest asteroid on one page, using the same feeds as their own pages. Each section follows its feature flag as well as `isTonightEnabled`, and loads and retries on its own. Tonight is the same local 6 PM to 6 AM night as the space weather outlook, except that a pass from midday counts as that evening’s.
+
 ## Page routing
 
 Next.js exports each page as an HTML file. The [SpaceBitsWebPageRoutes viewer request function](cloudfront/SpaceBitsWebPageRoutes.js) maps extensionless page requests such as `/deep-space` and `/deep-space/` to `/deep-space.html`. The root uses CloudFront’s default `index.html`. Files and Next.js navigation payloads keep their original paths.

@@ -1,6 +1,6 @@
 "use client";
 
-import { missDistance } from "@/components/approaches";
+import { missDistance, updatedAt } from "@/components/approaches";
 import { useNeo } from "@/components/useSpaceFeed";
 import { ArrowUpRightIcon } from "@heroicons/react/24/outline";
 import { useEffect } from "react";
@@ -12,16 +12,6 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
 	timeStyle: "short",
 	timeZone: "UTC",
 });
-
-function updatedAt(value: string | undefined) {
-	if (!value) return;
-	// The feed can use a space separator and nanoseconds followed by " UTC".
-	const timestamp = Date.parse(value.replace(
-		/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(\.\d+)? UTC$/,
-		"$1T$2$3Z",
-	));
-	if (Number.isFinite(timestamp)) return new Date(timestamp);
-}
 
 function objectDetailsUrl(value: string) {
 	try {

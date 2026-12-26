@@ -31,6 +31,7 @@ test("rewrites GET and HEAD requests for current and future page routes", () => 
 			"/deep-space",
 			"/iss",
 			"/space-weather",
+			"/tonight",
 			"/future-page",
 			"/missions/archive/voyager",
 			"/archive/2026.12/voyager",

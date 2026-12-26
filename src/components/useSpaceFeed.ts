@@ -2,9 +2,11 @@
 
 import { Configuration } from "@/.configuration";
 import { isIssFeed, type IssFeed } from "@/app/iss/feed";
+import { isPeopleFeed } from "@/app/peopleinspace/feed";
 import { isWeatherFeed, type WeatherFeed } from "@/app/space-weather/feed";
 import { isDeepSpaceFeed, type DeepSpaceFeed } from "@/components/deepSpace";
 import type { NearEarthObjects } from "@/models/neoModel";
+import type { PeopleInSpaceModel } from "@/models/peopleModel";
 import type { UpcomingLaunches } from "@/models/upcomingLaunchModel";
 import axios from "axios";
 import { useEffect, useState } from "react";
@@ -111,4 +113,8 @@ export function useIss(enabled = true) {
 
 export function useSpaceWeather(enabled = true) {
 	return useSpaceFeed<WeatherFeed>(Configuration.SPACE_WEATHER_URL, isWeatherFeed, enabled, { ...publicForecast, retainOnRetry: true });
+}
+
+export function usePeople(enabled = true) {
+	return useSpaceFeed<PeopleInSpaceModel>(Configuration.PEOPLE_IN_SPACE_URL, isPeopleFeed, enabled, publicForecast);
 }

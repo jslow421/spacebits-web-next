@@ -5,6 +5,7 @@ export class Features {
 	static readonly isDeepSpaceEnabled = true;
 	static readonly isIssEnabled = true;
 	static readonly isSpaceWeatherEnabled = true;
+	static readonly isLaunchResultsEnabled = true;
 
 	static readonly available = {
 		neo: "neo",
@@ -13,6 +14,7 @@ export class Features {
 		deepSpace: "deepSpace",
 		iss: "iss",
 		spaceWeather: "spaceWeather",
+		launchResults: "launchResults",
 	};
 
 	static isEnabled(feature: string): boolean {
@@ -35,6 +37,8 @@ export class Features {
 				return Features.isIssEnabled;
 			case this.available.spaceWeather:
 				return Features.isSpaceWeatherEnabled;
+			case this.available.launchResults:
+				return Features.isLaunchResultsEnabled;
 			default:
 				return false;
 		}

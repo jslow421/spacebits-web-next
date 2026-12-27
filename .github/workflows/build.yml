@@ -178,8 +178,11 @@ jobs:
 
           # Copy assets before HTML and Next.js navigation payloads. Keep older objects for cached pages.
           destination="s3://$AWS_S3_BUCKET/"
+          # Next.js puts a content hash or the build ID in every path under _next/static, so browsers can keep them.
+          aws s3 cp "$site_directory/_next/static/" "${destination}_next/static/" --recursive --no-follow-symlinks --only-show-errors \
+            --cache-control 'public, max-age=31536000, immutable'
           aws s3 cp "$site_directory/" "$destination" --recursive --no-follow-symlinks --only-show-errors \
-            --exclude '*.html' --exclude '*.txt'
+            --exclude '*.html' --exclude '*.txt' --exclude '_next/static/*'
           aws s3 cp "$site_directory/" "$destination" --recursive --no-follow-symlinks --only-show-errors \
             --exclude '*' --include '*.html' --include '*.txt' --exclude 'index.html'
           aws s3 cp "$site_directory/index.html" "${destination}index.html" --no-follow-symlinks --only-show-errors --content-type text/html

@@ -10,7 +10,7 @@ Use Node.js 22 and run `npm ci` followed by `npm run dev`. Open [localhost:3000]
 
 ## ISS tracker and space weather
 
-The homepage cards, navigation links and pages share independent [feature flags](features.ts). Before enabling either feature, verify that its public endpoint returns a valid snapshot with CORS from the site. To test locally, change the corresponding flag and rebuild. A disabled page still exports its clean URL and makes no feed request.
+The homepage cards, navigation links and pages share independent [feature flags](features.ts). Before enabling either feature, verify that its public endpoint returns a valid snapshot with CORS from the site. The ISS card on the homepage and Tonight page downloads the trajectory only after the visitor chooses a location. To test locally, change the corresponding flag and rebuild. A disabled page still exports its clean URL and makes no feed request.
 
 - [ISS Tracker](https://github.com/jslow421/SpaceBits-services/blob/eefa90926b0a3d8d9d4f82f7f98bfff570f84159/docs/plans/iss.md) uses `/iss`. Pass calculations and location stay in browser memory. The tracker uses Astronomy Engine for the J2000 rotation and Sun position, approximates UT1 with UTC and omits polar motion. Check the position and sighting fixtures before rollout. Estimates depend on NASA’s trajectory and local observing conditions.
 - [Space Weather](https://github.com/jslow421/SpaceBits-services/blob/eefa90926b0a3d8d9d4f82f7f98bfff570f84159/docs/plans/space-weather.md) uses `/space-weather`. The NOAA OVATION maps and planetary Kp outlook expire separately. The night runs from 6 PM to 6 AM in the device’s time zone.
@@ -29,7 +29,7 @@ The function runs on distribution `E27NMC5UIA7ZLG` with the `cloudfront-js-2.0` 
 
 ## GitHub Actions
 
-[Build static site](.github/workflows/build.yml) builds pull requests, pushes to `main`, and manual runs. The build job runs without AWS credentials. The production job publishes the artifact from the same run, uploads the homepage last, retains existing S3 objects, and checks the public site after invalidating CloudFront.
+[Build static site](.github/workflows/build.yml) builds pull requests, pushes to `main`, and manual runs. The build job runs without AWS credentials. The production job publishes the artifact from the same run, lets browsers cache `_next/static` files for a year, uploads the homepage last, retains existing S3 objects, and checks the public site after invalidating CloudFront.
 
 | Event | Publication |
 | --- | --- |

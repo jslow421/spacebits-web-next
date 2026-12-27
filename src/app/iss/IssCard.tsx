@@ -16,8 +16,9 @@ export default function IssCard({ now, passNote }: {
 	now: number | undefined;
 	passNote?: (start: number) => ReactNode;
 }) {
-	const { data, error, isLoading, retry, retryAt } = useIss(enabled);
 	const observer = useObserver();
+	// The trajectory is a large download, and the card can't use it without a location.
+	const { data, error, isLoading, retry, retryAt } = useIss(enabled && Boolean(observer.coordinates));
 	const segments = useMemo(() => data ? timeSegments(data) : [], [data]);
 	const segment = now === undefined ? undefined : segmentAt(segments, now);
 	const { result, failed } = usePasses(segments, segment ? observer.coordinates : undefined, now, 4);
@@ -41,14 +42,7 @@ export default function IssCard({ now, passNote }: {
 					<p className="mt-0.5 text-sm text-slate-400">Next likely sighting near you</p>
 				</div>
 			</div>
-			{loading ? (
-				<p role="status" className="text-sm text-slate-400">Loading the ISS trajectory…</p>
-			) : !segment || error ? (
-				<div className="space-y-2 text-sm text-slate-300">
-					<p role="status">{data ? "No ISS trajectory covers this time." : "ISS trajectory unavailable."}</p>
-					<FeedRetry retry={retry} retryAt={retryAt} now={now} />
-				</div>
-			) : !observer.coordinates ? (
+			{!observer.coordinates ? (
 				<div className="space-y-2 text-sm text-slate-300">
 					{observer.message && <p role="status">{observer.message}</p>}
 					<button type="button" onClick={requestLocation} disabled={observer.locating}
@@ -57,6 +51,13 @@ export default function IssCard({ now, passNote }: {
 						<MapPinIcon aria-hidden className="size-4" /> {observer.locating ? "Finding location…" : "Use my location"}
 					</button>
 					<p className="text-slate-400">You can enter coordinates in the tracker.</p>
+				</div>
+			) : loading ? (
+				<p role="status" className="text-sm text-slate-400">Loading the ISS trajectory…</p>
+			) : !segment || error ? (
+				<div className="space-y-2 text-sm text-slate-300">
+					<p role="status">{data ? "No ISS trajectory covers this time." : "ISS trajectory unavailable."}</p>
+					<FeedRetry retry={retry} retryAt={retryAt} now={now} />
 				</div>
 			) : pass ? (
 				<div className="space-y-1">

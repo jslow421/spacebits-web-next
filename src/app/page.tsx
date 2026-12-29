@@ -2,6 +2,7 @@
 
 import { closestApproach } from "@/components/approaches";
 import LaunchCredit from "@/components/LaunchCredit";
+import LaunchDataAge from "@/components/LaunchDataAge";
 import LaunchRow from "@/components/LaunchRow";
 import { launchTimestamp, launchTitle, upcoming, windowOpening } from "@/components/launches";
 import { useClock } from "@/components/useClock";
@@ -175,7 +176,10 @@ export default function Home() {
 			<section className="mission">
 				<div className="shell flex min-h-[450px] flex-col items-start justify-center py-12 sm:min-h-[500px]">
 					{next && now ? (
-						<Mission launch={next} now={now} />
+						<>
+							<Mission launch={next} now={now} />
+							<LaunchDataAge collectedAt={data?.collected_at} now={now} announce={false} className="mt-4" />
+						</>
 					) : (
 						<>
 							<h1 className="text-6xl font-semibold tracking-tight">SpaceBits</h1>
@@ -192,6 +196,7 @@ export default function Home() {
 						<PanelHeading href="/upcominglaunches" title="Upcoming launches" icon={<RocketLaunchIcon aria-hidden className="size-6 text-cyan-300" />} />
 						{isLoading && <p role="status" className="py-8 text-slate-400">Loading launches…</p>}
 						{error && <FeedError retry={retry} />}
+						<LaunchDataAge collectedAt={data?.collected_at} now={now} className="mt-3" />
 						{data && !launches.length && <p className="py-8 text-slate-400">No upcoming launches listed.</p>}
 						<ul className="mt-2 divide-y divide-white/10">
 							{now && launches.slice(0, 3).map((launch) => <LaunchRow key={launch.id} launch={launch} now={now} />)}

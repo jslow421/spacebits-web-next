@@ -45,6 +45,17 @@ const utcTime = new Intl.DateTimeFormat("en-GB", {
 
 const utcDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
+// The collector runs every 15 minutes.
+export const staleAfterMs = 2 * 60 * 60 * 1000;
+
+// When the schedule was collected, if that was long enough ago for it to be out of date.
+// A missing or unreadable time gives no reason to doubt the schedule.
+export function outdatedSince(collectedAt: string | undefined, now: number) {
+	const collected = parseTime(collectedAt);
+	if (!(now - collected > staleAfterMs)) return undefined;
+	return { iso: new Date(collected).toISOString(), text: `${utcDate.format(collected)}, ${utcTime.format(collected)} UTC` };
+}
+
 export function launchTime(launch: Result): string {
 	const timestamp = launchTimestamp(launch);
 	return Number.isFinite(timestamp) ? `${utcTime.format(timestamp)} UTC` : "Time TBD";

@@ -2,6 +2,7 @@
 
 import LaunchActions from "@/components/LaunchActions";
 import LaunchCredit from "@/components/LaunchCredit";
+import LaunchDataAge from "@/components/LaunchDataAge";
 import {
 	hasPassed, isMissingLaunch, launchSchedule, launchTags, launchTitle, padWeather, type LaunchSchedule,
 } from "@/components/launches";
@@ -67,6 +68,7 @@ export default function UpcomingLaunchesView() {
 			<p className="mt-3 max-w-prose text-base/7 text-slate-400">
 				Track missions from launch sites around the world. All times are in UTC and schedules may change.
 			</p>
+			<LaunchDataAge collectedAt={data?.collected_at} now={now} className="mt-4" />
 
 			{isLoading && <p role="status" className="mt-8 text-slate-400">Loading launch schedule…</p>}
 			{error && (

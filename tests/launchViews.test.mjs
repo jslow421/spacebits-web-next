@@ -142,7 +142,8 @@ const legacyLink = (legacy, id = "6251") => render("components/LegacyLaunchLink.
 
 test("keeps a numeric link working while its schedule has the launch", () => {
 	const text = textOf(legacyLink(legacyFeed));
-	assert.match(text, /The launch in your link Starlink \(15-21\) Dec 28 · Dec 28, 09:44 UTC/);
+	assert.match(text, /The launch in your link Starlink \(15-21\) Dec 28, 09:44 UTC/);
+	assert.equal(text.match(/Dec 28/g).length, 1);
 	assert.match(text, /RocketLaunch\.Live/);
 });
 
@@ -167,4 +168,42 @@ test("reads the old feed only for a numeric link", () => {
 		// The hook has nothing to answer with here, so calling it would throw.
 		render("app/upcominglaunches/page.tsx", { hash, legacy: undefined });
 	}
+});
+
+// Calls a component as a function, so that its handlers can be run against stand-in elements.
+function retryButton(file, mocks, props) {
+	const focused = [];
+	const region = { current: { focus: () => focused.push("status") } };
+	const { default: Component } = load(join(source, file), {
+		react: { ...React, useRef: () => region, useState: (initial) => [initial, () => {}] },
+		...mocks,
+	});
+	const find = (node) => Array.isArray(node) ? node.map(find).find(Boolean)
+		: node?.type?.name === "FeedRetry" ? node : node?.props && find(node.props.children);
+	const element = find(Component(props));
+	return { button: element.type(element.props), focused };
+}
+
+test("keeps focus on the status when an old link is checked again", () => {
+	let retries = 0;
+	const { button, focused } = retryButton("components/LegacyLaunchLink.tsx", {
+		"@/components/useSpaceFeed": {
+			useLegacyLaunches: () => ({ data: undefined, isLoading: false, error: true, retry: () => retries++ }),
+		},
+	}, { id: "6251", now });
+	button.props.onClick();
+	assert.deepEqual([focused, retries], [["status"], 1]);
+	assert.match(legacyLink({ data: undefined, isLoading: false, error: true, retry() {} }), /<div role="status" tabindex="-1">/i);
+});
+
+test("shows that the schedule is being asked for again, and takes no second press", () => {
+	const feed = state({ data: undefined, failed: true, checking: true });
+	const markup = render("app/upcominglaunches/page.tsx", { feed });
+	assert.match(markup, /<button[^>]*aria-disabled="true"[^>]*>Checking…<\/button>/);
+	assert.doesNotMatch(markup, /<button[^>]* disabled=""/);
+	assert.match(markup, /<p class="sr-only">Checking…<\/p>/);
+	assert.doesNotMatch(render("app/upcominglaunches/page.tsx", { feed: state({ failed: true }) }), /Checking|aria-disabled="/);
+
+	const { button } = retryButton("components/LaunchFeedStatus.tsx", {}, { feed, launches: [], empty: false, now });
+	assert.equal(button.props.onClick, undefined);
 });

@@ -36,7 +36,16 @@ function useSpaceFeed<T>(
 
 		const controller = new AbortController();
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		const refresh = () => setAttempt((previous) => previous + 1);
+		// Several things can ask for a newer copy at once, and none of them should restart a request in flight.
+		let settled = false;
+		function refresh() {
+			if (!settled) return;
+			settled = false;
+			setAttempt((previous) => previous + 1);
+		}
+		function refreshIfVisible() {
+			if (document.visibilityState === "visible") refresh();
+		}
 
 		// A retry for one missing weather product must leave its valid sibling visible.
 		function fail(retryAt?: number) {
@@ -78,13 +87,20 @@ function useSpaceFeed<T>(
 		}
 
 		void load().then(() => {
+			settled = true;
 			if (refreshMs && !controller.signal.aborted) timer = setTimeout(refresh, refreshMs);
 		});
-		if (refreshMs) window.addEventListener("online", refresh);
+		if (refreshMs) {
+			window.addEventListener("online", refresh);
+			document.addEventListener("visibilitychange", refreshIfVisible);
+		}
 		return () => {
 			controller.abort();
 			clearTimeout(timer);
-			if (refreshMs) window.removeEventListener("online", refresh);
+			if (refreshMs) {
+				window.removeEventListener("online", refresh);
+				document.removeEventListener("visibilitychange", refreshIfVisible);
+			}
 		};
 	}, [
 		url, hasResults, enabled, needsApiKey, refreshOnRetry, retryAfterSeconds, retainOnRetry, keepAcrossPages, refreshMs,
@@ -164,9 +180,13 @@ export function useLaunches(enabled = true) {
 		data: feed.data,
 		isLoading: enabled && !feed.data && !feed.lastFailed,
 		failed: feed.lastFailed,
+		// Asking again after a failure.
+		checking: feed.lastFailed && feed.isLoading,
 		offline: !online,
 		retryAt: feed.lastRetryAt,
-		retry: feed.retry,
+		retry: () => {
+			if (!feed.isLoading) feed.retry();
+		},
 	};
 }
 

@@ -31,9 +31,10 @@ export function legacyLaunch(feed: LegacyLaunchesFeed, id: string, now: number) 
 		title: name && name.toUpperCase() !== "TBD" ? name : provider ? `${provider} mission` : "Mission TBD",
 		summary: [text(found.vehicle?.name), provider].filter(Boolean).join(" · "),
 		site: [text(found.pad?.name), text(found.pad?.location?.name)].filter(Boolean).join(", "),
-		date: text(found.date_str) ?? "Date TBD",
-		time: Number.isFinite(liftoff) ? `${utc.format(liftoff)} UTC`
-			: Number.isFinite(opens) ? `Window opens ${utc.format(opens)} UTC` : "Time TBD",
+		// A timestamp carries its own date, so the feed's date text is only needed without one.
+		when: Number.isFinite(liftoff) ? `${utc.format(liftoff)} UTC`
+			: Number.isFinite(opens) ? `Window opens ${utc.format(opens)} UTC`
+				: `${text(found.date_str) ?? "Date TBD"} · Time TBD`,
 		passed: liftoff <= now,
 		asOf: Number.isFinite(collected) ? `${utc.format(collected)} UTC` : undefined,
 	};

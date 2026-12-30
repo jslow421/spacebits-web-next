@@ -11,12 +11,15 @@ const unavailable = { isAxiosError: true, response: { status: 503 } };
 function setup(t, answers) {
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
 	const listeners = new Map();
-	const previous = globalThis.window;
-	t.after(() => { globalThis.window = previous; });
-	globalThis.window = {
+	const events = {
 		addEventListener: (type, listener) => listeners.set(type, listener),
 		removeEventListener: (type) => listeners.delete(type),
 	};
+	const previous = { window: globalThis.window, document: globalThis.document };
+	t.after(() => Object.assign(globalThis, previous));
+	globalThis.window = events;
+	const tab = { ...events, visibilityState: "visible" };
+	globalThis.document = tab;
 
 	let page, index;
 	const react = {
@@ -64,7 +67,7 @@ function setup(t, answers) {
 		page = { state: [] };
 		return render();
 	};
-	return { open, settle, requests, listeners };
+	return { open, settle, render: () => render(), requests, listeners, document: tab };
 }
 
 test("a 503 or a bad body keeps the last schedule, and the next good one recovers", async (t) => {
@@ -123,4 +126,43 @@ test("with nothing loaded, a failure is not an empty schedule", async (t) => {
 	feed = await settle();
 	assert.equal(requests.length, 2);
 	assert.deepEqual([feed.data.launches, feed.failed], [[], false]);
+});
+
+test("asks again when the tab is shown, once, and not during a cooldown", async (t) => {
+	const first = snapshot();
+	const { open, settle, render, requests, listeners, document } = setup(t, [{ data: first }, unavailable, { data: first }]);
+	const show = (visibilityState) => {
+		document.visibilityState = visibilityState;
+		listeners.get("visibilitychange")();
+	};
+	open();
+	await settle();
+
+	show("hidden");
+	await settle();
+	assert.equal(requests.length, 1);
+
+	// Coming back and reconnecting at the same moment make one request.
+	show("visible");
+	listeners.get("online")();
+	let feed = await settle();
+	assert.equal(requests.length, 2);
+	assert.equal(feed.failed, true);
+
+	show("visible");
+	feed = await settle();
+	assert.equal(requests.length, 2);
+	assert.equal(feed.retryAt, now + minute);
+
+	t.mock.timers.tick(minute);
+	show("visible");
+	feed = render();
+	assert.equal(requests.length, 3);
+	assert.equal(feed.checking, true);
+	// Neither another press nor another glance restarts the request in flight.
+	feed.retry();
+	show("visible");
+	feed = await settle();
+	assert.equal(requests.length, 3);
+	assert.deepEqual([feed.failed, feed.checking], [false, false]);
 });

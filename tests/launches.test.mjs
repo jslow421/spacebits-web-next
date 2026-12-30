@@ -196,12 +196,15 @@ test("resolves a numeric link only to the launch that had that number", () => {
 	assert.equal(isLegacyLaunchesFeed(feed), true);
 	assert.equal(isLegacyLaunchesFeed({ error: "no" }), false);
 	assert.deepEqual(legacyLaunch(feed, "6251", now), {
-		title: "Starlink (15-21)", summary: "Falcon 9 · SpaceX", site: "SLC-4E, Vandenberg SFB", date: "Dec 28",
-		time: "Dec 28, 09:44 UTC", passed: false, asOf: "Dec 26, 11:45 UTC",
+		title: "Starlink (15-21)", summary: "Falcon 9 · SpaceX", site: "SLC-4E, Vandenberg SFB",
+		when: "Dec 28, 09:44 UTC", passed: false, asOf: "Dec 26, 11:45 UTC",
 	});
 	const opening = legacyLaunch(feed, "6252", now);
 	assert.equal(opening.title, "Rocket Lab mission");
-	assert.equal(opening.time, "Window opens Dec 26, 11:00 UTC");
+	assert.equal(opening.when, "Window opens Dec 26, 11:00 UTC");
+	const dateOnly = { launches: { result: [{ id: 1, date_str: "Jan 05" }, { id: 2 }] } };
+	assert.equal(legacyLaunch(dateOnly, "1", now).when, "Jan 05 · Time TBD");
+	assert.equal(legacyLaunch(dateOnly, "2", now).when, "Date TBD · Time TBD");
 	for (const id of ["625", "62510", "1"]) assert.equal(legacyLaunch(feed, id, now), undefined, id);
 });
 

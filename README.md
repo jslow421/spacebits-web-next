@@ -26,7 +26,7 @@ Both maps use [Natural Earth](https://www.naturalearthdata.com/) land outlines f
 The homepage, Tonight and `/upcominglaunches` read `GET /upcoming-launches`, which carries [Launch Library 2 by The Space Devs](https://thespacedevs.com/llapi) ([contract](https://github.com/jslow421/SpaceBits-services/blob/72968f4166a16833254fa12a32eda0c53e23272c/docs/plans/upcoming-launches.md)).
 
 - Countdowns, calendar entries and Tonight’s “Before tonight ends” use only a confirmed liftoff time (`liftoff_at`). Other launches show their date as precisely as the source gives it, with their status.
-- A schedule more than an hour old is marked as out of date and offers nothing timed. An open page asks again every five minutes, and keeps the last good schedule through errors until it is reloaded.
+- A schedule more than an hour old is marked as out of date and offers nothing timed. An open page asks again every five minutes and when its tab is brought back, and keeps the last good schedule through errors until it is reloaded.
 - Shared links are `/upcominglaunches#launch-<uuid>`, the same as in the mobile app. Calendar entries are identified by the UUID, so a newer download updates the entry instead of adding one in calendar apps that match on it. Google Calendar links can’t carry an identifier.
 - Links shared with the old numeric IDs are looked up in `/upcomingLaunches`, which is requested only for those links. Once a launch leaves that feed, its link is reported as expired. Remove the lookup, and report every numeric link as expired, before [that route is retired](https://github.com/jslow421/SpaceBits-services/issues/40).
 

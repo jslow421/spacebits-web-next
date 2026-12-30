@@ -1,16 +1,24 @@
 import FeedRetry from "@/components/FeedRetry";
 import { legacyLaunch, rocketLaunchLiveUrl } from "@/components/legacyLaunches";
 import { useLegacyLaunches } from "@/components/useSpaceFeed";
+import { useRef } from "react";
 
 // Answers a link shared with a numeric ID, from the schedule that issued it.
 export default function LegacyLaunchLink({ id, now }: { id: string; now: number | undefined }) {
 	const { data, isLoading, error, retry } = useLegacyLaunches();
 	const launch = data && now !== undefined ? legacyLaunch(data, id, now) : undefined;
 	const expired = data && now !== undefined && !launch;
+	const region = useRef<HTMLDivElement>(null);
+
+	// The button goes away while the request runs, so keep keyboard focus beside it.
+	function retryFromStatus() {
+		region.current?.focus();
+		retry();
+	}
 
 	return (
 		<div className="mt-8 rounded-xl border border-cyan-300/30 bg-[#0f141e] p-4 text-sm text-slate-300 sm:p-5">
-			<div role="status">
+			<div ref={region} role="status" tabIndex={-1}>
 				{isLoading && <p>Checking your older launch link…</p>}
 				{error && <p>This is an older launch link, and it couldn’t be checked right now.</p>}
 				{launch && <p className="text-xs font-semibold tracking-wider text-cyan-300 uppercase">The launch in your link</p>}
@@ -21,11 +29,11 @@ export default function LegacyLaunchLink({ id, now }: { id: string; now: number 
 					</p>
 				)}
 			</div>
-			{error && <div className="mt-2"><FeedRetry retry={retry} now={now} /></div>}
+			{error && <div className="mt-2"><FeedRetry retry={retryFromStatus} now={now} /></div>}
 			{launch && (
 				<div className="space-y-1 wrap-anywhere">
 					<h2 className="mt-2 text-xl font-semibold text-white">{launch.title}</h2>
-					<p>{launch.date} · {launch.time}{launch.passed && " · Scheduled time passed"}</p>
+					<p>{launch.when}{launch.passed && " · Scheduled time passed"}</p>
 					{launch.summary && <p className="text-slate-400">{launch.summary}</p>}
 					{launch.site && <p className="text-slate-400">{launch.site}</p>}
 					<p className="pt-2 text-xs text-slate-400">

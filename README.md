@@ -21,6 +21,26 @@ Both maps use [Natural Earth](https://www.naturalearthdata.com/) land outlines f
 
 `/tonight` puts the next ISS pass, the aurora outlook, upcoming launches and the closest asteroid on one page, using the same feeds as their own pages. Each section follows its feature flag as well as `isTonightEnabled`, and loads and retries on its own. Tonight is the same local 6 PM to 6 AM night as the space weather outlook, except that a pass from midday counts as that evening’s.
 
+## Launch schedule
+
+The homepage, Tonight and `/upcominglaunches` read `GET /upcoming-launches`, which carries [Launch Library 2 by The Space Devs](https://thespacedevs.com/llapi) ([contract](https://github.com/jslow421/SpaceBits-services/blob/72968f4166a16833254fa12a32eda0c53e23272c/docs/plans/upcoming-launches.md)).
+
+- Countdowns, calendar entries and Tonight’s “Before tonight ends” use only a confirmed liftoff time (`liftoff_at`). Other launches show their date as precisely as the source gives it, with their status.
+- A schedule more than an hour old is marked as out of date and offers nothing timed. An open page asks again every five minutes, and keeps the last good schedule through errors until it is reloaded.
+- Shared links are `/upcominglaunches#launch-<uuid>`, the same as in the mobile app. Calendar entries are identified by the UUID, so a newer download updates the entry instead of adding one in calendar apps that match on it. Google Calendar links can’t carry an identifier.
+- Links shared with the old numeric IDs are looked up in `/upcomingLaunches`, which is requested only for those links. Once a launch leaves that feed, its link is reported as expired. Remove the lookup, and report every numeric link as expired, before [that route is retired](https://github.com/jslow421/SpaceBits-services/issues/40).
+
+### Releasing the Launch Library 2 schedule
+
+There is no runtime switch between the two sources.
+
+1. Before merging, confirm that `https://api.spacebits.net/upcoming-launches` returns 200 and that `updated_at` advances over more than one refresh. Compare a few missions and times with the operators’ published schedules. Keep the RocketLaunch.Live backend running during the overlap.
+2. Squash merge, so that the change is one commit, and publish as below.
+3. On the published site, check the homepage, Tonight and `/upcominglaunches`, open a link shared from the mobile app, import a downloaded calendar file, and open an old numeric link.
+4. Report the web adoption on the [sunset issue](https://github.com/jslow421/SpaceBits-services/issues/40).
+
+To roll back, revert that commit and publish again. This restores the old endpoint, parser and behaviour. UUID links shared in the meantime then open the schedule without highlighting a launch.
+
 ## Page routing
 
 Next.js exports each page as an HTML file. The [SpaceBitsWebPageRoutes viewer request function](cloudfront/SpaceBitsWebPageRoutes.js) maps extensionless page requests such as `/deep-space` and `/deep-space/` to `/deep-space.html`. The root uses CloudFront’s default `index.html`. Files and Next.js navigation payloads keep their original paths.

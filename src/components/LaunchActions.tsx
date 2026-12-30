@@ -1,9 +1,9 @@
 "use client";
 
 import { calendarEvent, googleCalendarUrl, icsFile, type CalendarEvent } from "@/components/launchCalendar";
-import { launchTitle } from "@/components/launches";
+import { launchHref } from "@/components/launches";
 import { shareLink, type ShareOutcome } from "@/components/shareLink";
-import type { Result } from "@/models/upcomingLaunchModel";
+import type { UpcomingLaunch } from "@/models/upcomingLaunchModel";
 import { ArrowTopRightOnSquareIcon, CalendarDaysIcon, ShareIcon } from "@heroicons/react/24/outline";
 import { useEffect, useState } from "react";
 
@@ -23,11 +23,15 @@ function download(event: CalendarEvent) {
 }
 
 // Only rendered once the feed has loaded in the browser, so window is available.
-export default function LaunchActions({ launch, now }: { launch: Result; now: number }) {
+export default function LaunchActions({ launch, updatedAt, now }: {
+	launch: UpcomingLaunch;
+	updatedAt: string;
+	now: number;
+}) {
 	const [outcome, setOutcome] = useState<ShareOutcome>();
-	const title = launchTitle(launch);
-	const url = `${window.location.origin}/upcominglaunches#launch-${launch.id}`;
-	const event = calendarEvent(launch, now, url);
+	const title = launch.name;
+	const url = `${window.location.origin}${launchHref(launch.id)}`;
+	const event = calendarEvent(launch, updatedAt, now, url);
 
 	useEffect(() => {
 		if (outcome !== "copied") return;

@@ -55,41 +55,24 @@ export function getImageForType(rocket: RocketType): string {
 	}
 }
 
-export function getRocketType(rocketName: string): RocketType {
-	if (!rocketName) {
-		return RocketType.Generic;
-	}
+// Vehicle names carry variants, such as "Falcon 9 Block 5" or "Firefly Alpha Block 2".
+const vehiclePatterns: [RegExp, RocketType][] = [
+	[/^Falcon 9\b/, RocketType.Falcon9],
+	[/^Falcon Heavy\b/, RocketType.FalconHeavy],
+	[/^Ariane 5\b/, RocketType.Ariane5],
+	[/^Delta IV Heavy\b/, RocketType.Delta4Heavy],
+	[/^Soyuz[- ]2\b/, RocketType.Soyuz2],
+	[/^SpaceShipTwo\b/, RocketType.SpaceShipTwo],
+	[/^(Firefly )?Alpha\b/, RocketType.Alpha],
+	[/^Miura 1\b/, RocketType.Miura1],
+	[/^Ceres-1\b/, RocketType.Ceres1],
+	[/^Long March 4C\b/, RocketType.LongMarch4c],
+	[/^Long March 7A\b/, RocketType.LongMarch7a],
+	[/^Kinetica[- ]1\b/, RocketType.Kinetica1],
+	[/^New Shepard\b/, RocketType.NewShepard],
+	[/^Electron\b/, RocketType.Electron],
+];
 
-	switch (rocketName) {
-		case "Falcon 9":
-			return RocketType.Falcon9;
-		case "Falcon Heavy":
-			return RocketType.FalconHeavy;
-		case "Ariane 5":
-			return RocketType.Ariane5;
-		case "Delta IV Heavy":
-			return RocketType.Delta4Heavy;
-		case "Soyuz-2":
-			return RocketType.Soyuz2;
-		case "SpaceShipTwo":
-			return RocketType.SpaceShipTwo;
-		case "Alpha":
-			return RocketType.Alpha;
-		case "Miura 1":
-			return RocketType.Miura1;
-		case "Ceres-1":
-			return RocketType.Ceres1;
-		case "Long March 4C":
-			return RocketType.LongMarch4c;
-		case "Long March 7A":
-			return RocketType.LongMarch7a;
-		case "Kinetica-1":
-			return RocketType.Kinetica1;
-		case "New Shepard":
-			return RocketType.NewShepard;
-		case "Electron":
-			return RocketType.Electron;
-		default:
-			return RocketType.Generic;
-	}
+export function getRocketType(rocketName: string | undefined): RocketType {
+	return vehiclePatterns.find(([pattern]) => pattern.test(rocketName ?? ""))?.[1] ?? RocketType.Generic;
 }

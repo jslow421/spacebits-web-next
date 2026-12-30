@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { approachTiming, passDay, pickLaunches, restOfNight } from "../src/app/tonight/when.ts";
 import { getLocalNight, getNightOutlook } from "../src/app/space-weather/outlook.ts";
 import { closestApproach, diameterRange, updatedAt } from "../src/components/approaches.ts";
+import { scheduledLaunches } from "../src/components/launches.ts";
+import { codes, confirmed, tentative } from "./fixtures/launches/snapshot.mjs";
 
 process.env.TZ = "America/New_York";
 
@@ -28,38 +30,47 @@ test("a pass is named by the night or day it falls on", () => {
 
 const now = at("2026-12-26T21:00");
 const night = getLocalNight(now);
-const utc = (local) => new Date(local).toISOString();
-const launch = (id, changes) => ({ id, t0: null, win_open: null, win_close: null, ...changes });
-const ids = (launches) => launches.map(({ id }) => id);
+const utc = (local) => new Date(local).toISOString().replace(".000", "");
+const collected = (time) => utc(new Date(time - 60_000));
+const launch = (id, local, changes) => confirmed(id, utc(local), changes);
+const schedule = (rows, time = now) => scheduledLaunches({ updated_at: collected(time), launches: rows });
+const pick = (rows, time = now, limit) => pickLaunches(schedule(rows, time), collected(time), time, getLocalNight(time), limit);
+const ids = (launches) => launches.map(({ id }) => Number(id.slice(-12)));
 
-test("a window left open for a day is dropped before launches are picked", () => {
-	const picked = pickLaunches([
-		launch("days old", { win_open: utc("2026-12-23T15:00") }),
-		launch("a day old", { win_open: utc("2026-12-25T21:00") }),
-		launch("under a day", { win_open: utc("2026-12-25T21:01") }),
-		launch("still open", { win_open: utc("2026-12-23T15:00"), win_close: utc("2026-12-26T23:00") }),
-		launch("closes before it opens", { win_open: utc("2026-12-25T15:00"), win_close: utc("2026-12-25T09:00") }),
-		launch("lifted off", { t0: utc("2026-12-26T20:00") }),
-		launch("date only", {}),
-	], now, night, 10);
-	assert.deepEqual(ids(picked.shown), ["under a day", "still open", "date only"]);
-	assert.deepEqual(ids(picked.soon), ["under a day", "still open"]);
-});
-
-test("launches that can go before tonight ends lead, and the list is capped", () => {
-	const launches = [
-		launch("no time", { t0: "2026-12-27" }),
-		launch("at 6 AM", { t0: utc("2026-12-27T06:00") }),
-		launch("later", { t0: utc("2026-12-30T12:00") }),
-		launch("tonight", { t0: utc("2026-12-27T05:00") }),
+test("confirmed times before the night ends lead, and the list is capped", () => {
+	const rows = [
+		tentative(1, utc("2026-12-26T23:00"), codes.hold, 1),
+		launch(2, "2026-12-27T06:00"),
+		launch(3, "2026-12-30T12:00"),
+		launch(4, "2026-12-27T05:59"),
+		launch(5, "2026-12-26T20:00"),
 	];
-	assert.deepEqual(ids(pickLaunches(launches, now, night).shown), ["tonight", "no time", "at 6 AM"]);
-	assert.deepEqual(ids(pickLaunches(launches, now, night).soon), ["tonight"]);
-	assert.deepEqual(pickLaunches([], now, night), { shown: [], soon: [] });
+	assert.deepEqual(ids(pick(rows).soon), [4]);
+	assert.deepEqual(ids(pick(rows).shown), [4, 1, 2]);
+	assert.deepEqual(pick([]), { shown: [], soon: [] });
 	// In the morning, tonight still ends the following day.
 	const morning = at("2026-12-26T07:00");
-	const today = [launch("10 AM", { t0: utc("2026-12-26T10:00") })];
-	assert.deepEqual(ids(pickLaunches(today, morning, getLocalNight(morning)).soon), ["10 AM"]);
+	assert.deepEqual(ids(pick([launch(6, "2026-12-26T10:00")], morning).soon), [6]);
+});
+
+test("the night that runs past midnight ends at 6 AM by the clock, also when the clocks change", () => {
+	const early = at("2026-12-27T00:30");
+	assert.deepEqual(ids(pick([launch(1, "2026-12-27T05:59"), launch(2, "2026-12-27T06:00")], early).soon), [1]);
+	// The clocks go forward at 2 AM, so 10:00 UTC is 6 AM.
+	const spring = at("2027-03-13T23:00");
+	const rows = [confirmed(1, "2027-03-14T09:30:00Z"), confirmed(2, "2027-03-14T10:30:00Z")];
+	assert.deepEqual(ids(pick(rows, spring).soon), [1]);
+	// And back in November, when 11:00 UTC is 6 AM.
+	const autumn = at("2027-11-06T23:00");
+	const later = [confirmed(1, "2027-11-07T10:30:00Z"), confirmed(2, "2027-11-07T11:00:00Z")];
+	assert.deepEqual(ids(pick(later, autumn).soon), [1]);
+});
+
+test("an old schedule puts nothing before tonight ends", () => {
+	const rows = schedule([launch(1, "2026-12-27T01:00")]);
+	const old = pickLaunches(rows, utc(new Date(now - 61 * 60_000)), now, night);
+	assert.deepEqual(old.soon, []);
+	assert.deepEqual(ids(old.shown), [1]);
 });
 
 test("the aurora outlook covers only what is left of the night", () => {

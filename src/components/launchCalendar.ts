@@ -1,13 +1,15 @@
-import type { Result } from "@/models/upcomingLaunchModel";
-import {
-	hasPassed, launchTimestamp, launchTitle, parseTime, rocketLaunchLiveUrl, windowClose,
-} from "./launches.ts";
+import type { UpcomingLaunch } from "../models/upcomingLaunchModel";
+import { launchLibraryUrl } from "./launchResults.ts";
+import { actionableLiftoff, launchSite, launchWindow } from "./launches.ts";
 
-// Used when the feed gives no closing time.
+// Used when the feed gives no window that closes after liftoff.
 export const defaultDurationMs = 30 * 60 * 1000;
 
 export type CalendarEvent = {
 	uid: string;
+	// Goes up with each newer schedule, so that calendar apps move the entry they have.
+	sequence: number;
+	modified: number;
 	title: string;
 	description: string;
 	location: string;
@@ -17,33 +19,30 @@ export type CalendarEvent = {
 	filename: string;
 };
 
-export function calendarEvent(launch: Result, now: number, url: string): CalendarEvent | undefined {
-	const liftoff = launchTimestamp(launch);
-	const isExact = Number.isFinite(liftoff);
-	const start = isExact ? liftoff : parseTime(launch.win_open);
-	const close = windowClose(launch);
-	if (hasPassed(launch, now) || !Number.isFinite(start) || !(start > now || close > now)) return undefined;
+export function calendarEvent(launch: UpcomingLaunch, updatedAt: string, now: number, url: string): CalendarEvent | undefined {
+	const start = actionableLiftoff(launch, updatedAt, now);
+	if (start === undefined) return undefined;
 
-	const title = launchTitle(launch);
-	const { name: pad, location } = launch.pad ?? {};
-	const slug = launch.slug?.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+	const modified = Date.parse(updatedAt);
+	const close = launch.window?.end;
+	const slug = launch.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 	return {
 		uid: `launch-${launch.id}@spacebits.net`,
-		title: isExact ? `Launch: ${title}` : `Launch window opens: ${title}`,
+		sequence: Math.floor(modified / 60_000),
+		modified,
+		title: `Launch: ${launch.name}`,
 		description: [
-			!isExact && "This is when the launch window opens, not a confirmed liftoff time.",
-			[launch.vehicle?.name, launch.provider?.name].filter(Boolean).join(" · "),
+			launch.provider,
+			launchWindow(launch),
 			"Launch schedules may change. Check the latest time:",
 			url,
-			`Data by RocketLaunch.Live: ${rocketLaunchLiveUrl}`,
+			`Data from The Space Devs: ${launchLibraryUrl}`,
 		].filter(Boolean).join("\n"),
-		location: [!/^pad tbd$/i.test(pad?.trim() ?? "") && pad, location?.name, location?.state_name, location?.country]
-			.filter(Boolean)
-			.join(", "),
+		location: launchSite(launch),
 		url,
 		start,
-		end: close > start ? close : start + defaultDurationMs,
+		end: close !== undefined && close > start ? close : start + defaultDurationMs,
 		filename: `${slug || `launch-${launch.id}`}.ics`,
 	};
 }
@@ -88,6 +87,8 @@ export function icsFile(event: CalendarEvent, createdAt: number): string {
 		"BEGIN:VEVENT",
 		`UID:${event.uid}`,
 		`DTSTAMP:${utcStamp(createdAt)}`,
+		`SEQUENCE:${event.sequence}`,
+		`LAST-MODIFIED:${utcStamp(event.modified)}`,
 		`DTSTART:${utcStamp(event.start)}`,
 		`DTEND:${utcStamp(event.end)}`,
 		`SUMMARY:${escapeText(event.title)}`,

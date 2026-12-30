@@ -6,20 +6,27 @@ import { isPeopleFeed } from "@/app/peopleinspace/feed";
 import { isWeatherFeed, type WeatherFeed } from "@/app/space-weather/feed";
 import { isDeepSpaceFeed, type DeepSpaceFeed } from "@/components/deepSpace";
 import { isLaunchResultsFeed, type LaunchResultsFeed } from "@/components/launchResults";
+import { isUpcomingLaunchesFeed } from "@/components/launches";
+import { isLegacyLaunchesFeed } from "@/components/legacyLaunches";
 import type { NearEarthObjects } from "@/models/neoModel";
 import type { PeopleInSpaceModel } from "@/models/peopleModel";
-import type { UpcomingLaunches } from "@/models/upcomingLaunchModel";
+import type { LegacyLaunchesFeed, UpcomingLaunchesFeed } from "@/models/upcomingLaunchModel";
 import axios from "axios";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 // Retain a 503 cooldown across client-side navigation between a card and its page.
 const unavailableUntil = new Map<string, number>();
+// The last good body of the feeds that have to survive a failure on another page.
+const lastGood = new Map<string, unknown>();
 
 function useSpaceFeed<T>(
 	url: string,
 	hasResults: (data: T) => boolean,
 	enabled: boolean,
-	{ needsApiKey = true, refreshOnRetry = false, retryAfterSeconds = 0, retainOnRetry = false } = {},
+	{
+		needsApiKey = true, refreshOnRetry = false, retryAfterSeconds = 0, retainOnRetry = false,
+		keepAcrossPages = false, refreshMs = 0,
+	} = {},
 ) {
 	const [attempt, setAttempt] = useState(0);
 	const [response, setResponse] = useState<{ attempt: number; data?: T; retryAt?: number; failed?: boolean }>();
@@ -28,6 +35,8 @@ function useSpaceFeed<T>(
 		if (!enabled) return;
 
 		const controller = new AbortController();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const refresh = () => setAttempt((previous) => previous + 1);
 
 		// A retry for one missing weather product must leave its valid sibling visible.
 		function fail(retryAt?: number) {
@@ -51,8 +60,10 @@ function useSpaceFeed<T>(
 				});
 
 				if (!controller.signal.aborted) {
-					if (hasResults(data)) setResponse({ attempt, data });
-					else fail();
+					if (hasResults(data)) {
+						if (keepAcrossPages) lastGood.set(url, data);
+						setResponse({ attempt, data });
+					} else fail();
 				}
 			} catch (error) {
 				if (controller.signal.aborted) return;
@@ -66,16 +77,31 @@ function useSpaceFeed<T>(
 			}
 		}
 
-		void load();
-		return () => controller.abort();
-	}, [url, hasResults, enabled, needsApiKey, refreshOnRetry, retryAfterSeconds, retainOnRetry, attempt]);
+		void load().then(() => {
+			if (refreshMs && !controller.signal.aborted) timer = setTimeout(refresh, refreshMs);
+		});
+		if (refreshMs) window.addEventListener("online", refresh);
+		return () => {
+			controller.abort();
+			clearTimeout(timer);
+			if (refreshMs) window.removeEventListener("online", refresh);
+		};
+	}, [
+		url, hasResults, enabled, needsApiKey, refreshOnRetry, retryAfterSeconds, retainOnRetry, keepAcrossPages, refreshMs,
+		attempt,
+	]);
 
 	const current = enabled && response?.attempt === attempt ? response : undefined;
 
+	const kept = response?.data ?? (keepAcrossPages ? lastGood.get(url) as T | undefined : undefined);
+
 	return {
-		data: enabled && retainOnRetry ? response?.data : current?.data,
+		data: enabled && retainOnRetry ? kept : current?.data,
 		isLoading: enabled && !current,
 		error: Boolean(current?.failed),
+		// The latest answer, which stays put while the next request runs.
+		lastFailed: enabled && Boolean(response?.failed),
+		lastRetryAt: response?.retryAt,
 		retryAt: current?.retryAt,
 		retry: () => {
 			if (!current?.retryAt || Date.now() >= current.retryAt) setAttempt((previous) => previous + 1);
@@ -83,16 +109,8 @@ function useSpaceFeed<T>(
 	};
 }
 
-function hasLaunches(data: UpcomingLaunches) {
-	return Array.isArray(data?.launches?.result);
-}
-
 function hasObjects(data: NearEarthObjects) {
 	return Array.isArray(data?.data?.near_earth_objects);
-}
-
-export function useLaunches(enabled = true) {
-	return useSpaceFeed(Configuration.UPCOMING_LAUNCHES_URL, hasLaunches, enabled);
 }
 
 export function useNeo(enabled = true) {
@@ -122,4 +140,36 @@ export function usePeople(enabled = true) {
 
 export function useLaunchResults(enabled = true) {
 	return useSpaceFeed<LaunchResultsFeed>(Configuration.LAUNCH_RESULTS_URL, isLaunchResultsFeed, enabled, publicForecast);
+}
+
+function subscribeToConnection(onChange: () => void) {
+	window.addEventListener("online", onChange);
+	window.addEventListener("offline", onChange);
+	return () => {
+		window.removeEventListener("online", onChange);
+		window.removeEventListener("offline", onChange);
+	};
+}
+
+// Responses are cacheable for five minutes, so asking more often would change nothing.
+export const scheduleRefreshMs = 5 * 60 * 1000;
+
+export function useLaunches(enabled = true) {
+	const feed = useSpaceFeed<UpcomingLaunchesFeed>(Configuration.UPCOMING_LAUNCHES_URL, isUpcomingLaunchesFeed, enabled, {
+		...publicForecast, retainOnRetry: true, keepAcrossPages: true, refreshMs: scheduleRefreshMs,
+	});
+	const online = useSyncExternalStore(subscribeToConnection, () => window.navigator.onLine, () => true);
+
+	return {
+		data: feed.data,
+		isLoading: enabled && !feed.data && !feed.lastFailed,
+		failed: feed.lastFailed,
+		offline: !online,
+		retryAt: feed.lastRetryAt,
+		retry: feed.retry,
+	};
+}
+
+export function useLegacyLaunches() {
+	return useSpaceFeed<LegacyLaunchesFeed>(Configuration.LEGACY_UPCOMING_LAUNCHES_URL, isLegacyLaunchesFeed, true);
 }

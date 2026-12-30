@@ -24,11 +24,11 @@ export type LaunchResultsFeed = {
 	launches: unknown[];
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
 }
 
-function isTimestamp(value: unknown): value is string {
+export function isTimestamp(value: unknown): value is string {
 	return typeof value === "string"
 		&& /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value)
 		&& Number.isFinite(Date.parse(value));
@@ -64,7 +64,7 @@ export function launchOutcome(value: unknown): OutcomeKey {
 	return typeof value === "string" && Object.hasOwn(outcomeLabels, value) ? value as OutcomeKey : "unconfirmed";
 }
 
-function text(value: unknown) {
+export function text(value: unknown) {
 	return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 

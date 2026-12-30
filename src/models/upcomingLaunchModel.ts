@@ -1,5 +1,7 @@
 export interface UpcomingLaunches {
 	date: string | undefined;
+	// When the backend last fetched the schedule, in RFC 3339 UTC.
+	collected_at?: string;
 	launches: Launches;
 }
 

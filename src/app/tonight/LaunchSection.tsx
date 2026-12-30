@@ -1,6 +1,7 @@
 import { formatLocalTime, getLocalNight } from "@/app/space-weather/outlook";
 import FeedRetry from "@/components/FeedRetry";
 import LaunchCredit from "@/components/LaunchCredit";
+import LaunchDataAge from "@/components/LaunchDataAge";
 import LaunchRow from "@/components/LaunchRow";
 import { useLaunches } from "@/components/useSpaceFeed";
 import { RocketLaunchIcon } from "@heroicons/react/24/outline";
@@ -23,6 +24,7 @@ export default function LaunchSection({ now }: { now: number | undefined }) {
 					<FeedRetry retry={retry} now={now} />
 				</div>
 			)}
+			<LaunchDataAge collectedAt={data?.collected_at} now={now} />
 			{picked && (
 				<div>
 					{!picked.shown.length ? (

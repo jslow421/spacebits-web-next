@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
+import { launchHref } from "../src/components/launches.ts";
 
 const filename = new URL("../cloudfront/SpaceBitsWebPageRoutes.js", import.meta.url);
 const source = readFileSync(filename, "utf8");
@@ -83,4 +84,11 @@ test("preserves non-page methods and ambiguous paths", () => {
 	]) {
 		checkRequest("GET", uri, uri);
 	}
+});
+
+test("a shared launch link reaches the launches page", () => {
+	// Browsers keep the fragment to themselves, so only the path is requested.
+	const { pathname, hash } = new URL(launchHref("00000000-0000-4000-8000-000000000001"), "https://www.spacebits.net");
+	assert.equal(hash, "#launch-00000000-0000-4000-8000-000000000001");
+	checkRequest("GET", pathname, "/upcominglaunches.html");
 });

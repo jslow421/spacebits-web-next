@@ -1,5 +1,5 @@
-import { launchTimestamp, parseTime, upcoming, windowClose } from "../../components/launches.ts";
-import type { Result } from "../../models/upcomingLaunchModel";
+import { actionableLiftoff, upcoming } from "../../components/launches.ts";
+import type { UpcomingLaunch } from "../../models/upcomingLaunchModel";
 
 type Night = { start: number; end: number };
 
@@ -25,19 +25,10 @@ export function restOfNight(now: number, night: Night) {
 	return { start: Math.max(night.start, now), end: night.end, underWay: now > night.start };
 }
 
-// A window with no closing time is taken to be over a day after it opened, as in the app.
-function isStale(launch: Result, now: number): boolean {
-	if (Number.isFinite(launchTimestamp(launch)) || Number.isFinite(windowClose(launch))) return false;
-	return parseTime(launch.win_open) <= now - day;
-}
-
-/** The launches to show, and which of all the current ones could go before the night ends. */
-export function pickLaunches(launches: Result[], now: number, night: Night, limit = 3) {
-	const current = upcoming(launches, now).filter((launch) => !isStale(launch, now));
-	const soon = current.filter((launch) => {
-		const liftoff = launchTimestamp(launch);
-		return (Number.isFinite(liftoff) ? liftoff : parseTime(launch.win_open)) < night.end;
-	});
+/** The launches to show, and which of them have a confirmed time before the night ends. */
+export function pickLaunches(launches: UpcomingLaunch[], updatedAt: string, now: number, night: Night, limit = 3) {
+	const current = upcoming(launches, now);
+	const soon = current.filter((launch) => (actionableLiftoff(launch, updatedAt, now) ?? Infinity) < night.end);
 	// Those lead, followed by the schedule in its own order.
 	const shown = [...soon, ...current.filter((launch) => !soon.includes(launch))].slice(0, limit);
 	return { shown, soon };

@@ -1,39 +1,136 @@
-import type { Result } from "@/models/upcomingLaunchModel";
+import type { UpcomingLaunch, UpcomingLaunchesFeed } from "../models/upcomingLaunchModel";
+import { isRecord, isTimestamp, text } from "./launchResults.ts";
 
-export const rocketLaunchLiveUrl = "https://www.rocketlaunch.live";
+export const maxLaunches = 25;
 
-// A date without a time (or an explicit time zone) can't drive a UTC countdown.
-export function parseTime(value: string | null | undefined): number {
-	if (!value || !/T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) return NaN;
-	return Date.parse(value);
+// The collector runs every 15 minutes and keeps its last good snapshot when the source fails.
+export const staleAfterMs = 60 * 60 * 1000;
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const goStatus = 1;
+const secondPrecision = 0;
+const minutePrecision = 1;
+
+function time(value: unknown) {
+	return isTimestamp(value) ? Date.parse(value) : undefined;
 }
 
-export function launchTimestamp(launch: Result): number {
-	return parseTime(launch.t0);
+function code(value: unknown) {
+	return isRecord(value) && Number.isInteger(value.id) ? value.id as number : undefined;
 }
 
-// A closing time before the opening is a mistake in the feed, so it's left out.
-export function windowClose(launch: Result): number {
-	const closes = parseTime(launch.win_close);
-	return closes < parseTime(launch.win_open) ? NaN : closes;
+function hasExactPrecision(precision: number | undefined) {
+	return precision === secondPrecision || precision === minutePrecision;
 }
 
-// A launch has passed after its liftoff time or, without one, after its window closes.
-export function hasPassed(launch: Result, now: number): boolean {
-	const timestamp = launchTimestamp(launch);
-	return (Number.isFinite(timestamp) ? timestamp : windowClose(launch)) < now;
+function parseLaunch(row: unknown): UpcomingLaunch | undefined {
+	if (!isRecord(row) || typeof row.id !== "string" || !uuid.test(row.id)) return undefined;
+	const name = text(row.name);
+	const net = time(row.net);
+	if (!name || net === undefined) return undefined;
+
+	const launch: UpcomingLaunch = {
+		id: row.id,
+		name,
+		net,
+		mission: text(row.mission),
+		provider: text(row.provider),
+		vehicle: text(row.vehicle),
+		pad: text(row.pad),
+		location: text(row.location),
+		orbit: text(row.orbit),
+		description: text(row.mission_description),
+		status: code(row.status),
+		precision: code(row.net_precision),
+	};
+
+	// A hold, a tentative time or a coarse estimate has no liftoff, whatever the row claims.
+	if (launch.status !== goStatus || !hasExactPrecision(launch.precision)) return launch;
+	launch.liftoff = time(row.liftoff_at);
+	if (launch.liftoff === undefined) return launch;
+
+	// The window, probability and concerns are only meaningful for a confirmed attempt.
+	const start = time(row.window_start);
+	const end = time(row.window_end);
+	if (start !== undefined && end !== undefined && start <= launch.liftoff && launch.liftoff <= end) {
+		launch.window = { start, end };
+	}
+	const { probability } = row;
+	if (typeof probability === "number" && probability >= 0 && probability <= 100) launch.probability = probability;
+	launch.weatherConcerns = text(row.weather_concerns);
+	return launch;
 }
 
-export function upcoming(launches: Result[], now: number): Result[] {
+// A bad entry is left out. A list with nothing usable in it counts as a bad response.
+export function isUpcomingLaunchesFeed(data: unknown): data is UpcomingLaunchesFeed {
+	return isRecord(data) && isTimestamp(data.updated_at) && Array.isArray(data.launches)
+		&& (data.launches.length === 0 || data.launches.some((row) => parseLaunch(row) !== undefined));
+}
+
+// The usable rows, soonest first and listed once.
+export function scheduledLaunches(feed: UpcomingLaunchesFeed): UpcomingLaunch[] {
+	const byId = new Map<string, UpcomingLaunch>();
+	for (const row of feed.launches) {
+		const launch = parseLaunch(row);
+		if (launch && !byId.has(launch.id)) byId.set(launch.id, launch);
+	}
+	return [...byId.values()].sort((a, b) => a.net - b.net).slice(0, maxLaunches);
+}
+
+export function isStale(updatedAt: string, now: number) {
+	return now - Date.parse(updatedAt) > staleAfterMs;
+}
+
+// A countdown or a calendar entry needs a confirmed time, still ahead, from a schedule that is current.
+export function actionableLiftoff(launch: UpcomingLaunch, updatedAt: string, now: number): number | undefined {
+	const { liftoff } = launch;
+	return liftoff !== undefined && liftoff > now && !isStale(updatedAt, now) ? liftoff : undefined;
+}
+
+// This says nothing about the outcome. A "Go" time that has gone by no longer arrives as a liftoff,
+// so it is recognised here to stop the flight being presented as next.
+export function hasPassed(launch: UpcomingLaunch, now: number): boolean {
+	if (launch.liftoff !== undefined) return launch.liftoff <= now;
+	return launch.status === goStatus && hasExactPrecision(launch.precision) && launch.net <= now;
+}
+
+export function upcoming(launches: UpcomingLaunch[], now: number): UpcomingLaunch[] {
 	return launches.filter((launch) => !hasPassed(launch, now));
 }
 
-export function launchTitle(launch: Result): string {
-	const name = launch.name?.trim();
-	if (name && name.toUpperCase() !== "TBD") return name;
+// The mission and vehicle are each shown once: as the title and in the line beneath it.
+export function launchNames(launch: UpcomingLaunch): { title: string; vehicle?: string } {
+	const { name, mission, vehicle } = launch;
+	// Without a separate vehicle, the display name is the only place that may mention it.
+	if (!vehicle) return { title: name };
+	const prefix = `${vehicle} | `;
+	const title = mission ?? (name.startsWith(prefix) ? name.slice(prefix.length).trim() : name);
+	return { title, vehicle: title === vehicle ? undefined : vehicle };
+}
 
-	const provider = launch.provider?.name?.trim();
-	return provider ? `${provider} mission` : "Mission TBD";
+export function launchSummary(launch: UpcomingLaunch): string {
+	const orbit = launch.orbit === "Unknown" ? "Unknown orbit" : launch.orbit;
+	return [launchNames(launch).vehicle, launch.provider, orbit].filter(Boolean).join(" · ");
+}
+
+export function launchPad(launch: UpcomingLaunch): string | undefined {
+	return /^(unknown pad|pad tbd)$/i.test(launch.pad ?? "") ? undefined : launch.pad;
+}
+
+export function launchSite(launch: UpcomingLaunch): string {
+	return [launchPad(launch), launch.location].filter(Boolean).join(", ");
+}
+
+const statusLabels: Record<number, string> = {
+	1: "Go for launch",
+	2: "To be determined",
+	5: "On hold",
+	8: "To be confirmed",
+};
+
+export function statusLabel(launch: UpcomingLaunch): string {
+	return (launch.status !== undefined && statusLabels[launch.status]) || "Status unknown";
 }
 
 const utcTime = new Intl.DateTimeFormat("en-GB", {
@@ -42,117 +139,67 @@ const utcTime = new Intl.DateTimeFormat("en-GB", {
 	hourCycle: "h23",
 	timeZone: "UTC",
 });
+const utcDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const utcDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const utcMonth = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
-const utcDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-
-// The collector runs every 15 minutes.
-export const staleAfterMs = 2 * 60 * 60 * 1000;
-
-// When the schedule was collected, if that was long enough ago for it to be out of date.
-// A missing or unreadable time gives no reason to doubt the schedule.
-export function outdatedSince(collectedAt: string | undefined, now: number) {
-	const collected = parseTime(collectedAt);
-	if (!(now - collected > staleAfterMs)) return undefined;
-	return { iso: new Date(collected).toISOString(), text: `${utcDate.format(collected)}, ${utcTime.format(collected)} UTC` };
+export function formatUtc(timestamp: number): string {
+	return `${utcDate.format(timestamp)}, ${utcTime.format(timestamp)} UTC`;
 }
 
-export function launchTime(launch: Result): string {
-	const timestamp = launchTimestamp(launch);
-	return Number.isFinite(timestamp) ? `${utcTime.format(timestamp)} UTC` : "Time TBD";
+// NET, cut to the precision the source gives it. A coarse estimate's day and time are placeholders.
+function coarseDate(net: number, precision: number | undefined): string | undefined {
+	if (precision === undefined || precision < 0) return undefined;
+	// Second, minute, hour, morning, afternoon and day all settle the date.
+	if (precision <= 5) return utcDate.format(net);
+	const date = new Date(net);
+	const year = date.getUTCFullYear();
+	if (precision === 6) {
+		const monday = net - ((date.getUTCDay() + 6) % 7) * 24 * 60 * 60 * 1000;
+		return `Week of ${utcDate.format(monday)}`;
+	}
+	if (precision === 7) return utcMonth.format(net);
+	if (precision <= 11) return `Q${precision - 7} ${year}`;
+	if (precision <= 13) return `${precision === 12 ? "First" : "Second"} half of ${year}`;
+	return precision === 14 ? String(year) : undefined;
 }
 
-export type ScheduleTime = { iso: string; text: string };
-
-export type LaunchSchedule = {
-	liftoff?: ScheduleTime;
-	window?: { label: string; opens?: ScheduleTime; closes?: ScheduleTime; datesShown: boolean };
+export type LaunchWhen = {
+	date: string;
+	time: string;
+	// For a <time> element, only when the time is confirmed.
+	iso?: string;
 };
 
-function scheduleTime(timestamp: number, withDate: boolean): ScheduleTime {
-	const time = utcTime.format(timestamp);
-	return { iso: new Date(timestamp).toISOString(), text: withDate ? `${utcDate.format(timestamp)} ${time}` : time };
-}
-
-function openingLabel(opens: number, now: number) {
-	return `Window ${opens > now ? "opens" : "opened"}`;
-}
-
-// What to show in place of a liftoff time that isn't known yet. It is never the liftoff itself.
-export function windowOpening(launch: Result, now: number): { label: string; time: ScheduleTime } | undefined {
-	const opens = parseTime(launch.win_open);
-	if (Number.isFinite(launchTimestamp(launch)) || !Number.isFinite(opens)) return undefined;
-	return { label: openingLabel(opens, now), time: scheduleTime(opens, false) };
-}
-
-// The exact liftoff time and the launch window, leaving out whatever would only repeat the liftoff.
-export function launchSchedule(launch: Result, now: number): LaunchSchedule {
-	const liftoff = launchTimestamp(launch);
-	let opens = parseTime(launch.win_open);
-	let closes = windowClose(launch);
-
-	if (Number.isFinite(liftoff)) {
-		if (opens === liftoff) opens = NaN;
-		if (closes === liftoff && !Number.isFinite(opens)) closes = NaN;
-	} else if (closes === opens) {
-		closes = NaN;
+export function launchWhen(launch: UpcomingLaunch): LaunchWhen {
+	const { liftoff } = launch;
+	if (liftoff !== undefined) {
+		return { date: utcDate.format(liftoff), time: `${utcTime.format(liftoff)} UTC`, iso: new Date(liftoff).toISOString() };
 	}
-
-	// Dates are only needed when a time falls on another day than the launch itself.
-	const times = [liftoff, opens, closes].filter(Number.isFinite);
-	const datesShown = new Set(times.map((time) => utcDate.format(time))).size > 1;
-	const schedule: LaunchSchedule = {};
-	if (Number.isFinite(liftoff)) schedule.liftoff = scheduleTime(liftoff, false);
-
-	const hasOpening = Number.isFinite(opens);
-	const hasClosing = Number.isFinite(closes);
-	if (hasOpening || hasClosing) {
-		const label = hasOpening && hasClosing
-			? "Window"
-			: hasOpening
-				? openingLabel(opens, now)
-				: `Window ${closes > now ? "closes" : "closed"}`;
-		schedule.window = {
-			label,
-			opens: hasOpening ? scheduleTime(opens, datesShown) : undefined,
-			closes: hasClosing ? scheduleTime(closes, datesShown) : undefined,
-			datesShown,
-		};
-	}
-	return schedule;
+	return { date: coarseDate(launch.net, launch.precision) ?? "Date TBD", time: "Time TBD" };
 }
 
-// The backend stores a missing temperature as 0, so a 0 needs the summary to back it up.
-function temperature(launch: Result): number | undefined {
-	const value = launch.weather_temp;
-	if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
-	if (value !== 0) return value;
-	const summary = /^Temp:[ \t]*(-?\d+(?:\.\d+)?)[ \t]*$/m.exec(launch.weather_summary ?? "")?.[1];
-	return summary !== undefined && Number(summary) === 0 ? 0 : undefined;
+export function launchWindow(launch: UpcomingLaunch): string | undefined {
+	const { window, liftoff } = launch;
+	if (!window || liftoff === undefined) return undefined;
+	if (window.start === window.end) return "Instantaneous window";
+	// Dates are only needed when a bound falls on another day than the launch itself.
+	const days = new Set([liftoff, window.start, window.end].map((value) => utcDay.format(value)));
+	const bound = (value: number) => `${days.size > 1 ? `${utcDay.format(value)} ` : ""}${utcTime.format(value)}`;
+	return `Window ${bound(window.start)}${days.size > 1 ? " – " : "–"}${bound(window.end)} UTC`;
 }
 
-export function padWeather(launch: Result): { forecast: string; updated?: ScheduleTime } | undefined {
-	const condition = launch.weather_condition?.trim();
-	if (!condition) return undefined;
-
-	const degrees = temperature(launch);
-	const wind = launch.weather_wind_mph;
-	const updated = parseTime(launch.weather_updated);
-	return {
-		forecast: [
-			condition,
-			degrees !== undefined && `${Math.round(degrees)}°F`,
-			typeof wind === "number" && Number.isFinite(wind) && `wind ${Math.round(wind)} mph`,
-		].filter(Boolean).join(" · "),
-		updated: Number.isFinite(updated) ? scheduleTime(updated, true) : undefined,
-	};
+export function launchHref(id: string) {
+	return `/upcominglaunches#launch-${id}`;
 }
 
-export function launchTags(launch: Result): string[] {
-	return [...new Set((launch.tags ?? []).map((tag) => tag.text?.trim()).filter(Boolean))];
+// The UUID in a #launch-<uuid> link.
+export function linkedLaunchId(hash: string): string | undefined {
+	const id = hash.startsWith("#launch-") ? hash.slice("#launch-".length) : "";
+	return uuid.test(id) ? id : undefined;
 }
 
-// True for a #launch-<id> link whose launch has dropped out of the schedule.
-export function isMissingLaunch(hash: string, launches: Result[]): boolean {
-	const id = /^#launch-(\d+)$/.exec(hash)?.[1];
-	return id !== undefined && !launches.some((launch) => String(launch.id) === id);
+// The number in a link shared before launches had UUIDs.
+export function legacyLaunchId(hash: string): string | undefined {
+	return /^#launch-(\d+)$/.exec(hash)?.[1];
 }

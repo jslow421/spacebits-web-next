@@ -3,12 +3,16 @@
 import { closestApproach } from "@/components/approaches";
 import LaunchCredit from "@/components/LaunchCredit";
 import LaunchDataAge from "@/components/LaunchDataAge";
+import LaunchFeedStatus from "@/components/LaunchFeedStatus";
 import LaunchRow from "@/components/LaunchRow";
-import { launchTimestamp, launchTitle, upcoming, windowOpening } from "@/components/launches";
+import LaunchStatus from "@/components/LaunchStatus";
+import {
+	actionableLiftoff, isStale, launchHref, launchNames, launchWhen, scheduledLaunches, upcoming,
+} from "@/components/launches";
 import { useClock } from "@/components/useClock";
 import { useLaunches, useNeo } from "@/components/useSpaceFeed";
 import VoyagerCard from "@/components/VoyagerCard";
-import type { Result } from "@/models/upcomingLaunchModel";
+import type { UpcomingLaunch } from "@/models/upcomingLaunchModel";
 import { ArrowRightIcon, GlobeAltIcon, MapPinIcon, RocketLaunchIcon } from "@heroicons/react/24/outline";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -53,47 +57,41 @@ function Countdown({ remaining }: { remaining: number }) {
 	);
 }
 
-function Mission({ launch, now }: { launch: Result; now: number }) {
-	const site = launch.pad?.location;
-	const timestamp = launchTimestamp(launch);
-	const opening = windowOpening(launch, now);
+function Mission({ launch, updatedAt, now }: { launch: UpcomingLaunch; updatedAt: string; now: number }) {
+	const { title, vehicle } = launchNames(launch);
+	const when = launchWhen(launch);
+	const liftoff = actionableLiftoff(launch, updatedAt, now);
+	const rocket = [vehicle, launch.provider].filter(Boolean).join(" · ");
 	return (
 		<>
 			<p className="flex items-center gap-3 text-xs font-semibold tracking-[0.19em] text-cyan-300 uppercase">
-				<span className="size-2 rounded-full bg-cyan-300 shadow-[0_0_12px_#53eaff]" />
-				{Number.isFinite(timestamp) ? "Next timed launch" : "Next launch"}
+				<span aria-hidden className="size-2 rounded-full bg-cyan-300 shadow-[0_0_12px_#53eaff]" />
+				Next launch
 			</p>
 			<h1 className="mt-4 max-w-3xl text-[clamp(2.5rem,5.25vw,4.75rem)] leading-[1.08] font-semibold tracking-[-0.055em] text-balance wrap-anywhere">
-				{launchTitle(launch)}
+				{title}
 			</h1>
 			<div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium text-slate-300 sm:text-base">
-				<span className="flex items-center gap-2">
-					<RocketLaunchIcon className="size-5 shrink-0" aria-hidden />
-					{[launch.vehicle?.name, launch.provider?.name].filter(Boolean).join(" · ")}
-				</span>
-				{site?.country && (
+				{rocket && (
+					<span className="flex items-center gap-2">
+						<RocketLaunchIcon className="size-5 shrink-0" aria-hidden />
+						{rocket}
+					</span>
+				)}
+				{launch.location && (
 					<span className="flex items-center gap-2">
 						<MapPinIcon className="size-5 shrink-0" aria-hidden />
-						{site.country}
+						{launch.location}
 					</span>
 				)}
 			</div>
-			{Number.isFinite(timestamp) ? (
-				<Countdown remaining={timestamp - now} />
-			) : (
-				<p className="mt-8 text-xl">
-					{launch.date_str || "Date TBD"} ·{" "}
-					{opening ? (
-						<>
-							{opening.label} <time dateTime={opening.time.iso} className="whitespace-nowrap">{opening.time.text} UTC</time>
-						</>
-					) : (
-						"Time TBD"
-					)}
-				</p>
-			)}
+			<p className="mt-6 text-xl">
+				{when.iso ? <time dateTime={when.iso}>{when.date} · {when.time}</time> : <>{when.date} · {when.time}</>}
+			</p>
+			<LaunchStatus launch={launch} className="mt-1 text-sm" />
+			{liftoff !== undefined && <Countdown remaining={liftoff - now} />}
 			<Link
-				href={`/upcominglaunches#launch-${launch.id}`}
+				href={launchHref(launch.id)}
 				className="mt-9 inline-flex items-center gap-4 rounded-full bg-cyan-300 px-6 py-3.5 text-sm font-semibold
 					text-slate-950 transition-colors hover:bg-cyan-100"
 			>
@@ -165,20 +163,20 @@ function Asteroids() {
 
 export default function Home() {
 	const now = useClock();
-	const { data, isLoading, error, retry } = useLaunches(showLaunches);
-	const launches = now ? upcoming(data?.launches.result ?? [], now) : [];
-	const next = launches
-		.filter((launch) => Number.isFinite(launchTimestamp(launch)))
-		.sort((a, b) => launchTimestamp(a) - launchTimestamp(b))[0] ?? launches[0];
+	const feed = useLaunches(showLaunches);
+	const { data, isLoading } = feed;
+	const launches = data ? scheduledLaunches(data) : [];
+	const ahead = now ? upcoming(launches, now) : [];
+	const next = ahead[0];
 
 	return (
 		<>
 			<section className="mission">
 				<div className="shell flex min-h-[450px] flex-col items-start justify-center py-12 sm:min-h-[500px]">
-					{next && now ? (
+					{data && next && now ? (
 						<>
-							<Mission launch={next} now={now} />
-							<LaunchDataAge collectedAt={data?.collected_at} now={now} announce={false} className="mt-4" />
+							<Mission launch={next} updatedAt={data.updated_at} now={now} />
+							{isStale(data.updated_at, now) && <LaunchDataAge updatedAt={data.updated_at} now={now} className="mt-4" />}
 						</>
 					) : (
 						<>
@@ -194,12 +192,10 @@ export default function Home() {
 				{showLaunches && (
 					<section className="min-w-0 rounded-2xl border border-white/10 bg-[#0f141e] p-5 pb-1 sm:p-7 sm:pb-2">
 						<PanelHeading href="/upcominglaunches" title="Upcoming launches" icon={<RocketLaunchIcon aria-hidden className="size-6 text-cyan-300" />} />
-						{isLoading && <p role="status" className="py-8 text-slate-400">Loading launches…</p>}
-						{error && <FeedError retry={retry} />}
-						<LaunchDataAge collectedAt={data?.collected_at} now={now} className="mt-3" />
-						{data && !launches.length && <p className="py-8 text-slate-400">No upcoming launches listed.</p>}
+						<LaunchFeedStatus feed={feed} launches={launches} empty={Boolean(data && now) && !ahead.length} now={now}
+							className="mt-3" />
 						<ul className="mt-2 divide-y divide-white/10">
-							{now && launches.slice(0, 3).map((launch) => <LaunchRow key={launch.id} launch={launch} now={now} />)}
+							{ahead.slice(0, 3).map((launch) => <LaunchRow key={launch.id} launch={launch} />)}
 						</ul>
 						<LaunchCredit className="border-t border-white/10 py-4" />
 					</section>

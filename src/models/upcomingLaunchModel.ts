@@ -1,83 +1,46 @@
-export interface UpcomingLaunches {
-	date: string | undefined;
-	// When the backend last fetched the schedule, in RFC 3339 UTC.
+// GET /upcoming-launches, from Launch Library 2. Rows are checked one by one, so they arrive as unknown.
+export type UpcomingLaunchesFeed = {
+	// When the schedule was collected, in RFC 3339 UTC.
+	updated_at: string;
+	launches: unknown[];
+};
+
+// A row that passed validation. Times are in milliseconds, and anything missing or unusable is left out.
+export type UpcomingLaunch = {
+	id: string;
+	name: string;
+	// "No earlier than". Good for ordering and coarse dates, never for a countdown.
+	net: number;
+	mission?: string;
+	provider?: string;
+	vehicle?: string;
+	pad?: string;
+	location?: string;
+	orbit?: string;
+	description?: string;
+	// Launch Library status and NET precision IDs.
+	status?: number;
+	precision?: number;
+	// The confirmed time, and what is only known alongside it.
+	liftoff?: number;
+	window?: { start: number; end: number };
+	probability?: number;
+	weatherConcerns?: string;
+};
+
+// GET /upcomingLaunches, from RocketLaunch.Live. Only read to resolve links shared with its numeric IDs.
+export type LegacyLaunchesFeed = {
 	collected_at?: string;
-	launches: Launches;
-}
+	launches: { result: LegacyLaunch[] };
+};
 
-export interface Launches {
-	count: number;
-	last_page: number;
-	limit: number;
-	result: Result[];
-	total: number;
-	valid_auth: boolean;
-}
-
-export interface Result {
-	cospar_id: string;
-	date_str: string;
+export type LegacyLaunch = {
 	id: number;
-	launch_description: string;
-	mission_description: string;
-	missions: Mission[];
-	modified: string;
-	name: string;
-	pad: Pad;
-	provider: Provider;
-	quick_text: unknown;
-	slug: string;
-	sort_date: string;
-	suborbital: boolean;
-	t0: string | null;
-	tags: Tag[];
-	vehicle: Vehicle;
-	weather_condition: string | null;
-	weather_icon: string | null;
-	weather_summary: string | null;
-	weather_temp: number | null;
-	weather_updated: string | null;
-	weather_wind_mph: number | null;
-	win_close: string | null;
-	win_open: string | null;
-}
-
-export interface Mission {
-	description: string;
-	id: number;
-	name: string;
-}
-
-export interface Pad {
-	id: number;
-	location: Location;
-	name: string;
-}
-
-export interface Location {
-	country: string;
-	id: number;
-	name: string;
-	slug: string;
-	state: string;
-	state_name: string;
-}
-
-export interface Provider {
-	id: number;
-	name: string;
-	slug: string;
-}
-
-export interface Tag {
-	id: number;
-	text: string;
-}
-
-export interface Vehicle {
-	company_id: number;
-	id: number;
-	name: string;
-	pad: unknown;
-	slug: string;
-}
+	name?: string;
+	date_str?: string;
+	t0?: string | null;
+	win_open?: string | null;
+	vehicle?: { name?: string };
+	provider?: { name?: string };
+	pad?: { name?: string; location?: { name?: string } };
+};

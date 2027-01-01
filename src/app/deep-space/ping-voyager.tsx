@@ -43,7 +43,12 @@ function Countdown({ milliseconds }: { milliseconds: number }) {
 	);
 }
 
-function PingReceiptView({ receipt, now, clear }: { receipt: PingReceipt; now: number; clear: () => void }) {
+function PingReceiptView({ receipt, now, clearing, clear }: {
+	receipt: PingReceipt;
+	now: number;
+	clearing: boolean;
+	clear: () => void;
+}) {
 	const { arrivalAt, replyAt, phase, position, remainingMs, roundTripProgress } = pingJourney(receipt, now);
 	const name = missions[receipt.id].name;
 	const progress = Math.floor(roundTripProgress * 100);
@@ -119,10 +124,10 @@ function PingReceiptView({ receipt, now, clear }: { receipt: PingReceipt; now: n
 				{" "}(<time dateTime={receipt.asOfUtc}>{formatUtc(receipt.asOfUtc)}</time>) and assume an instant simulated reply.
 			</p>
 			<div className="flex flex-wrap items-center gap-3">
-				<button type="button" className={secondaryButton} onClick={copyReceipt}>
+				<button type="button" className={secondaryButton} disabled={clearing} onClick={copyReceipt}>
 					<ClipboardDocumentIcon aria-hidden="true" className="size-4" /> Copy shareable receipt
 				</button>
-				<button type="button" className="min-h-10 rounded-full px-3 py-2 text-sm font-semibold text-slate-300 hover:bg-white/10" onClick={clear}>
+				<button type="button" className="min-h-10 rounded-full px-3 py-2 text-sm font-semibold text-slate-300 hover:bg-white/10" disabled={clearing} onClick={clear}>
 					Clear ping
 				</button>
 				<p role="status" className="text-sm text-slate-300">
@@ -149,42 +154,63 @@ function PingSession({ now, data, estimates, loading, retry, heading }: Omit<Pin
 	const [target, setTarget] = useState<SpacecraftId>();
 	const [draft, setDraft] = useState("");
 	const [notice, setNotice] = useState("");
+	const [pending, setPending] = useState<"sending" | "clearing">();
+	const updating = useRef(false);
 	const current = estimates.filter(({ status }) => status === "current");
 	const selected = target ?? current[0]?.id;
 	const canSend = current.some(({ id }) => id === selected);
 
 	function send(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		if (!selected || saved.receipt) return;
-		const receipt = createPing(data, selected, draft, Date.now());
+		if (updating.current || !selected || saved.receipt) return;
+		const receipt = createPing(data, selected, draft);
 		if (!receipt) {
 			setNotice("A current estimate is required. Refresh the estimates and try again.");
 			return;
 		}
 
-		const result = updateSavedPing(window, saved, receipt);
-		setSaved(result.status === "unavailable" ? { receipt, storage: "unavailable" } : result.saved);
-		if (result.status !== "changed") setDraft("");
-		setNotice(result.status === "changed" ? savedPingChanged : "");
-		heading.current?.focus();
+		void changePing(receipt);
 	}
 
 	function clear() {
-		const result = updateSavedPing(window, saved, null);
-		if (result.status === "unavailable" && saved.storage !== "unavailable") {
-			setNotice("Couldn’t clear the saved ping. Try again or clear this site’s data in your browser settings.");
-			return;
+		void changePing(null);
+	}
+
+	async function changePing(receipt: PingReceipt | null) {
+		if (updating.current) return;
+		updating.current = true;
+		setPending(receipt ? "sending" : "clearing");
+		setNotice("");
+		try {
+			const result = await updateSavedPing(window, saved, receipt);
+			if (result.status === "unavailable") {
+				if (!receipt && saved.storage !== "unavailable") {
+					setNotice("Couldn’t clear the saved ping. Try again or clear this site’s data in your browser settings.");
+					return;
+				}
+				setSaved({ receipt: receipt ?? undefined, storage: "unavailable" });
+			} else {
+				setSaved(result.saved);
+				if (result.status === "changed") {
+					setNotice(savedPingChanged);
+					return;
+				}
+			}
+			if (receipt) setDraft("");
+		} finally {
+			updating.current = false;
+			setPending(undefined);
+			heading.current?.focus();
 		}
-		setSaved(result.status === "unavailable" ? { storage: "unavailable" } : result.saved);
-		setNotice(result.status === "changed" ? savedPingChanged : "");
-		heading.current?.focus();
 	}
 
 	return (
 		<>
-			{saved.receipt ? <PingReceiptView key={saved.receipt.sentAt} receipt={saved.receipt} now={now} clear={clear} /> : (
+			{saved.receipt ? (
+				<PingReceiptView key={saved.receipt.sentAt} receipt={saved.receipt} now={now} clearing={pending === "clearing"} clear={clear} />
+			) : (
 				<form className="mt-5 space-y-4" onSubmit={send}>
-					<fieldset>
+					<fieldset disabled={pending !== undefined}>
 						<legend className="mb-2 text-sm font-semibold text-slate-100">Choose a spacecraft</legend>
 						<div className="grid gap-2 sm:grid-cols-3">
 							{targets.map((id) => {
@@ -207,7 +233,7 @@ function PingSession({ now, data, estimates, loading, retry, heading }: Omit<Pin
 					{(!canSend && !loading) && (
 						<div className="flex flex-wrap items-center gap-3">
 							<p role="status" className="text-sm text-slate-300">Choose a spacecraft with a current estimate or refresh the estimates.</p>
-							<button type="button" className={secondaryButton} onClick={retry}>
+							<button type="button" className={secondaryButton} disabled={pending !== undefined} onClick={retry}>
 								<ArrowPathIcon aria-hidden="true" className="size-4" /> Refresh estimates
 							</button>
 						</div>
@@ -216,10 +242,10 @@ function PingSession({ now, data, estimates, loading, retry, heading }: Omit<Pin
 						<label htmlFor="ping-message" className="block text-sm font-semibold">Message</label>
 						<textarea id="ping-message" value={draft} onChange={(event) => { setDraft(event.target.value); setNotice(""); }}
 							className="mt-2 block w-full resize-y rounded-xl border border-white/20 bg-[#090f19] px-3 py-2 text-base text-slate-100 placeholder:text-slate-400"
-							rows={2} maxLength={maxPingMessageLength} required placeholder="Hello from Earth!" aria-describedby="ping-message-limit" />
+							rows={2} maxLength={maxPingMessageLength} required disabled={pending !== undefined} placeholder="Hello from Earth!" aria-describedby="ping-message-limit" />
 						<p id="ping-message-limit" className="mt-1 text-xs text-slate-400">Up to {maxPingMessageLength} characters</p>
 					</div>
-					<button type="submit" disabled={!canSend || draft.trim().length === 0}
+					<button type="submit" disabled={pending !== undefined || !canSend || draft.trim().length === 0}
 						className="min-h-10 rounded-full bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-cyan-200 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-200">
 						Send simulated ping
 					</button>
@@ -228,15 +254,17 @@ function PingSession({ now, data, estimates, loading, retry, heading }: Omit<Pin
 			<div className="mt-4 text-xs/5 text-slate-400">
 				<p>You can keep one ping in this browser. The message stays here and is left out of shared receipts.</p>
 				{saved.storage === "unavailable" && (
-					<p role="status" className="mt-2 text-amber-200">Browser storage is unavailable. A ping can run while this page is open.</p>
+					<p role="status" className="mt-2 text-amber-200">Saving is unavailable. A ping can run while this page stays open.</p>
 				)}
 				{saved.storage === "invalid" && (
 					<div className="mt-2 flex flex-wrap items-center gap-3">
 						<p role="status" className="text-amber-200">This browser’s saved ping couldn’t be loaded.</p>
-						<button type="button" className={secondaryButton} onClick={clear}>Clear saved ping</button>
+						<button type="button" className={secondaryButton} disabled={pending !== undefined} onClick={clear}>Clear saved ping</button>
 					</div>
 				)}
-				{notice && <p role="status" className="mt-2 text-amber-200">{notice}</p>}
+				<p role="status" className="text-amber-200 [&:not(:empty)]:mt-2">
+					{pending === "sending" ? "Starting ping…" : pending === "clearing" ? "Clearing ping…" : notice}
+				</p>
 			</div>
 		</>
 	);

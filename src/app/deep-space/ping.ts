@@ -14,7 +14,10 @@ export type PingReceipt = {
 	oneWayLightTimeSeconds: number;
 };
 
-type PingStorage = { localStorage: Pick<Storage, "getItem" | "setItem" | "removeItem"> };
+type PingStorage = {
+	localStorage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+	navigator?: { locks?: Pick<LockManager, "request"> };
+};
 type SavedPing = { receipt?: PingReceipt; raw?: string; storage: "available" | "unavailable" | "invalid" };
 type PingStorageUpdate = { status: "updated" | "changed"; saved: SavedPing } | { status: "unavailable" };
 
@@ -41,7 +44,7 @@ function isPingReceipt(value: unknown): value is PingReceipt {
 	);
 }
 
-export function createPing(data: unknown, id: SpacecraftId, draft: string, now: number): PingReceipt | undefined {
+export function createPing(data: unknown, id: SpacecraftId, draft: string, now = Date.now()): PingReceipt | undefined {
 	if (!validMessage(draft)) return;
 	// Recheck the source with the actual send time instead of the last render's clock.
 	const reading = readings(data, now).find((entry) => entry.id === id);
@@ -70,20 +73,25 @@ export function readSavedPing(browser: PingStorage): SavedPing {
 	}
 }
 
-export function updateSavedPing(browser: PingStorage, expected: SavedPing, receipt: PingReceipt | null): PingStorageUpdate {
+export async function updateSavedPing(browser: PingStorage, expected: SavedPing, receipt: PingReceipt | null): Promise<PingStorageUpdate> {
 	try {
-		const storage = browser.localStorage;
-		const latest = storage.getItem(storageKey);
-		// Recheck before acting on the receipt that this tab last displayed.
-		if (latest !== (expected.raw ?? null)) return { status: "changed", saved: parseSavedPing(latest) };
-		if (receipt) {
-			const raw = JSON.stringify(receipt);
-			storage.setItem(storageKey, raw);
-			return { status: "updated", saved: { receipt, raw, storage: "available" } };
-		}
+		const locks = browser.navigator?.locks;
+		if (!locks) return { status: "unavailable" };
+		return await locks.request<PingStorageUpdate>(storageKey, { mode: "exclusive" }, (lock) => {
+			if (!lock) return { status: "unavailable" };
+			const storage = browser.localStorage;
+			const latest = storage.getItem(storageKey);
+			// The stale check and mutation must use the same lock across tabs.
+			if (latest !== (expected.raw ?? null)) return { status: "changed", saved: parseSavedPing(latest) };
+			if (receipt) {
+				const raw = JSON.stringify(receipt);
+				storage.setItem(storageKey, raw);
+				return { status: "updated", saved: { receipt, raw, storage: "available" } };
+			}
 
-		storage.removeItem(storageKey);
-		return { status: "updated", saved: { storage: "available" } };
+			storage.removeItem(storageKey);
+			return { status: "updated", saved: { storage: "available" } };
+		});
 	} catch {
 		return { status: "unavailable" };
 	}

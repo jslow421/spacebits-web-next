@@ -6,6 +6,7 @@ import { load, source } from "./load.mjs";
 const { createPing, maxPingMessageLength, pingJourney, pingReceiptText, readSavedPing, updateSavedPing } =
 	load(join(source, "app/deep-space/ping.ts"), {});
 
+const storageKey = "spacebits.ping-voyager";
 const asOfUtc = "2026-12-24T00:00:00Z";
 const epoch = Date.parse(asOfUtc);
 const hour = 60 * 60 * 1_000;
@@ -20,9 +21,10 @@ const target = "voyager-1";
 const privateMessage = "A private hello from Earth! 🔭";
 const feed = { schemaVersion: 1, spacecraft: [{ id: target, estimate }] };
 
-test("a ping freezes the exact light time, estimate epoch, target and message", () => {
+test("a ping freezes the exact light time, estimate epoch, target and message", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: sentAt });
 	const mutableFeed = structuredClone(feed);
-	const receipt = createPing(mutableFeed, target, ` ${privateMessage} `, sentAt);
+	const receipt = createPing(mutableFeed, target, ` ${privateMessage} `);
 	mutableFeed.spacecraft[0].estimate.oneWayLightTimeSeconds++;
 
 	assert.deepEqual(receipt, {
@@ -97,8 +99,22 @@ test("position, elapsed time and phase reach their boundaries even after a clock
 	}
 });
 
+function mockLocks() {
+	const queues = new Map();
+	return {
+		request(name, { mode }, callback) {
+			assert.equal(mode, "exclusive");
+			const previous = queues.get(name) ?? Promise.resolve();
+			const next = previous.then(() => callback({ name, mode }));
+			queues.set(name, next.catch(() => {}));
+			return next;
+		},
+	};
+}
+
 function mockStorage(raw = null) {
 	return {
+		navigator: { locks: mockLocks() },
 		localStorage: {
 			getItem: () => raw,
 			setItem: (_key, value) => { raw = value; },
@@ -107,52 +123,52 @@ function mockStorage(raw = null) {
 	};
 }
 
-test("a saved ping resumes using its original timestamps without the feed", () => {
+test("a saved ping resumes using its original timestamps without the feed", async () => {
 	const storage = mockStorage();
 	const receipt = createPing(feed, target, privateMessage, sentAt);
 	const empty = readSavedPing(storage);
 	assert.deepEqual(empty, { storage: "available" });
-	assert.equal(updateSavedPing(storage, empty, receipt).status, "updated");
+	assert.equal((await updateSavedPing(storage, empty, receipt)).status, "updated");
 	const reloaded = readSavedPing(storage);
 
 	assert.deepEqual(reloaded.receipt, receipt);
 	assert.equal(reloaded.storage, "available");
 	assert.equal(pingJourney(reloaded.receipt, sentAt + 48.5 * hour).phase, "complete");
-	assert.equal(updateSavedPing(storage, reloaded, null).status, "updated");
+	assert.equal((await updateSavedPing(storage, reloaded, null)).status, "updated");
 	assert.deepEqual(readSavedPing(storage), { storage: "available" });
 });
 
-test("stale tabs cannot remove or replace a different saved ping", () => {
+test("stale tabs cannot remove or replace a different saved ping", async () => {
 	const oldReceipt = createPing(feed, target, "First message", sentAt);
 	const newReceipt = createPing(feed, target, "Second message", sentAt + 1);
 	const ownDraft = createPing(feed, target, "Message drafted in the stale tab", sentAt + 2);
 	const browser = mockStorage(JSON.stringify(oldReceipt));
 	const staleReceipt = readSavedPing(browser);
-	assert.equal(updateSavedPing(browser, staleReceipt, null).status, "updated");
+	assert.equal((await updateSavedPing(browser, staleReceipt, null)).status, "updated");
 	const staleEmpty = readSavedPing(browser);
-	assert.equal(updateSavedPing(browser, staleEmpty, newReceipt).status, "updated");
+	assert.equal((await updateSavedPing(browser, staleEmpty, newReceipt)).status, "updated");
 
 	const expected = { status: "changed", saved: readSavedPing(browser) };
-	assert.deepEqual(updateSavedPing(browser, staleReceipt, null), expected);
-	assert.deepEqual(updateSavedPing(browser, staleEmpty, ownDraft), expected);
+	assert.deepEqual(await updateSavedPing(browser, staleReceipt, null), expected);
+	assert.deepEqual(await updateSavedPing(browser, staleEmpty, ownDraft), expected);
 	assert.deepEqual(readSavedPing(browser).receipt, newReceipt);
 
 	const blockedEmpty = { storage: "unavailable" };
-	assert.deepEqual(updateSavedPing(browser, blockedEmpty, ownDraft), expected);
-	assert.equal(updateSavedPing(browser, expected.saved, null).status, "updated");
+	assert.deepEqual(await updateSavedPing(browser, blockedEmpty, ownDraft), expected);
+	assert.equal((await updateSavedPing(browser, expected.saved, null)).status, "updated");
 });
 
-test("clearing an invalid receipt checks that it has not been replaced", () => {
+test("clearing an invalid receipt checks that it has not been replaced", async () => {
 	const browser = mockStorage("invalid JSON");
 	const stale = readSavedPing(browser);
 	const receipt = createPing(feed, target, privateMessage, sentAt);
-	assert.equal(updateSavedPing(browser, stale, receipt).status, "updated");
+	assert.equal((await updateSavedPing(browser, stale, receipt)).status, "updated");
 
-	assert.equal(updateSavedPing(browser, stale, null).status, "changed");
+	assert.equal((await updateSavedPing(browser, stale, null)).status, "changed");
 	assert.deepEqual(readSavedPing(browser).receipt, receipt);
 });
 
-test("malformed saved data and storage exceptions are safe to display", () => {
+test("malformed saved data and storage exceptions are safe to display", async () => {
 	const receipt = createPing(feed, target, privateMessage, sentAt);
 	for (const value of [
 		"{",
@@ -166,15 +182,84 @@ test("malformed saved data and storage exceptions are safe to display", () => {
 		assert.equal(readSavedPing(mockStorage(value)).storage, "invalid");
 	}
 
-	const blocked = { get localStorage() { throw new Error("Access denied"); } };
+	const blocked = {
+		navigator: { locks: mockLocks() },
+		get localStorage() { throw new Error("Access denied"); },
+	};
 	assert.deepEqual(readSavedPing(blocked), { storage: "unavailable" });
 	const unavailable = readSavedPing(blocked);
-	assert.equal(updateSavedPing(blocked, unavailable, receipt).status, "unavailable");
-	assert.equal(updateSavedPing(blocked, unavailable, null).status, "unavailable");
+	assert.equal((await updateSavedPing(blocked, unavailable, receipt)).status, "unavailable");
+	assert.equal((await updateSavedPing(blocked, unavailable, null)).status, "unavailable");
 
 	const full = mockStorage();
 	full.localStorage.setItem = () => { throw new Error("Quota exceeded"); };
-	assert.equal(updateSavedPing(full, readSavedPing(full), receipt).status, "unavailable");
+	assert.equal((await updateSavedPing(full, readSavedPing(full), receipt)).status, "unavailable");
+});
+
+test("overlapping saves from empty tabs choose one receipt", async () => {
+	const browser = mockStorage();
+	const firstTab = readSavedPing(browser);
+	const secondTab = readSavedPing(browser);
+	const first = createPing(feed, target, "First message", sentAt);
+	const second = createPing(feed, target, "Second message", sentAt + 1);
+
+	const [savedFirst, savedSecond] = await Promise.all([
+		updateSavedPing(browser, firstTab, first),
+		updateSavedPing(browser, secondTab, second),
+	]);
+	assert.equal(savedFirst.status, "updated");
+	assert.deepEqual(savedSecond, { status: "changed", saved: savedFirst.saved });
+	assert.deepEqual(readSavedPing(browser).receipt, first);
+});
+
+test("queued updates wait to read storage and a stale clear preserves the replacement", async () => {
+	const browser = mockStorage("invalid JSON");
+	const shown = readSavedPing(browser);
+	const receipt = createPing(feed, target, privateMessage, sentAt);
+	const held = Promise.withResolvers();
+	const release = Promise.withResolvers();
+	const own = browser.navigator.locks.request(storageKey, { mode: "exclusive" }, () => {
+		held.resolve();
+		return release.promise;
+	});
+	await held.promise;
+
+	const originalGetItem = browser.localStorage.getItem;
+	let reads = 0;
+	browser.localStorage.getItem = (key) => {
+		reads++;
+		return originalGetItem(key);
+	};
+
+	const replace = updateSavedPing(browser, shown, receipt);
+	const clear = updateSavedPing(browser, shown, null);
+	try {
+		await Promise.resolve();
+		assert.equal(reads, 0);
+		assert.equal(originalGetItem(storageKey), "invalid JSON");
+	} finally {
+		release.resolve();
+		await own;
+	}
+
+	const [replaced, cleared] = await Promise.all([replace, clear]);
+	assert.equal(replaced.status, "updated");
+	assert.deepEqual(cleared, { status: "changed", saved: replaced.saved });
+	assert.deepEqual(readSavedPing(browser).receipt, receipt);
+});
+
+test("unavailable or rejected locks leave storage untouched", async () => {
+	const receipt = createPing(feed, target, privateMessage, sentAt);
+	const replacement = createPing(feed, target, "Another message", sentAt + 1);
+	for (const locks of [undefined, { request: async () => { throw new Error("Lock denied"); } }]) {
+		const browser = mockStorage(JSON.stringify(receipt));
+		const shown = readSavedPing(browser);
+		browser.navigator.locks = locks;
+
+		assert.deepEqual(await updateSavedPing(browser, shown, replacement), { status: "unavailable" });
+		assert.deepEqual(await updateSavedPing(browser, shown, null), { status: "unavailable" });
+		assert.deepEqual(readSavedPing(browser), shown);
+	}
 });
 
 test("the shareable receipt contains simulation details and leaves out the private message", () => {

@@ -7,6 +7,7 @@ import { useDeepSpace } from "@/components/useSpaceFeed";
 import { ArrowPathIcon, ArrowUpRightIcon } from "@heroicons/react/24/outline";
 import { Features } from "~/features";
 import { missions } from "./missions";
+import PingVoyager from "./ping-voyager";
 import Voyager from "./voyager";
 import styles from "./explorer.module.css";
 
@@ -167,6 +168,11 @@ export default function Explorer() {
 								</p>
 							)}
 						</div>
+						{enabled && (
+							<a href="#ping-voyager" className="mt-5 inline-flex min-h-10 items-center rounded-full border border-cyan-300/30 px-4 py-2 text-sm font-semibold text-cyan-200 hover:bg-cyan-300/10">
+								Try Ping Voyager
+							</a>
+						)}
 					</div>
 					<div className={styles.illustration}>
 						<Voyager />
@@ -208,6 +214,7 @@ export default function Explorer() {
 						</p>
 					</section>
 				)}
+				{enabled && <PingVoyager now={now} data={data} estimates={estimates} loading={loading} retry={retry} />}
 				<section aria-labelledby="missions-heading">
 					<h2 id="missions-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">Spacecraft missions</h2>
 					<div className="mt-4 grid gap-4 lg:grid-cols-3">

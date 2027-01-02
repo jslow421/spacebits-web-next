@@ -216,8 +216,8 @@ function PingSession({ now, data, estimates, loading, retry, heading }: Omit<Pin
 							{targets.map((id) => {
 								const estimate = current.find((entry) => entry.id === id)?.estimate;
 								return (
-									<label key={id} className="flex min-w-0 items-start gap-2 rounded-xl border border-white/15 bg-[#090f19] p-3 text-sm has-checked:border-cyan-300/65 has-disabled:text-slate-300">
-										<input type="radio" name="ping-target" className="mt-0.5 size-4 shrink-0 accent-cyan-300"
+									<label key={id} className="flex min-w-0 items-start gap-2 rounded-xl border border-white/15 bg-[#090f19] p-3 text-sm has-enabled:cursor-pointer has-checked:border-cyan-300/65 has-disabled:text-slate-300">
+										<input type="radio" name="ping-target" className="mt-0.5 size-4 shrink-0 accent-cyan-300 enabled:cursor-pointer"
 											checked={selected === id} disabled={!estimate} onChange={() => { setTarget(id); setNotice(""); }} />
 										<span>
 											<span className="block font-semibold">{missions[id].name}</span>
